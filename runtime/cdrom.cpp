@@ -254,6 +254,11 @@ static bool dat_entry(u32 n, std::vector<u8>& out) {
     return true;
 }
 
+bool cd_dat_entry(u32 n, std::vector<u8>& out) {
+    if (s_dat_index.empty() && !dat_index("entry", s_dat, s_dat_index, &s_dat_size)) return false;
+    return dat_entry(n, out);
+}
+
 // a design's entry (the USA disc's numbering) on this disc
 static bool dat_entry_of_design(u32 n, std::vector<u8>& out) {
     return dat_entry(n >= USA_LEVELS && n < USA_LEVELS + LEVEL_BLOCK ? n - USA_LEVELS + dat_layout().levels : n, out);

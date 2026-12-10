@@ -17,9 +17,18 @@ const int kNameRoom = 172;    // menu pixels a name may take: between the two ar
 const int kNameGap = 2;       // the menu font's pixels between two letters
 
 enum ToyType { TOY_POWERUP = 0, TOY_VEHICLE = 1, TOY_WEAPON = 2, TOY_BUDDY = 3 };
+// the Kung Fu buddies, left out: in none of the disc's crate tables (story and BATTLE TOYS). As the teams' buddies
+// Kung Fu's animations are read from memory that doesn't exist (ENG 800939B0 as the battle starts: a crash on a
+// PS1), and Super Kung Fu is invisible
+const int TOY_KUNG_FU = 31, TOY_SUPER_KUNG_FU = 111;
 // BUDDIES.DAT entries the catalogue is read from
 enum { DAT_MENU_TEXT = 9, DAT_TOY_NAMES = 10, DAT_TOY_ICONS = 391, DAT_FONT12 = 398, DAT_ENGINE = 452 };
 extern const char* const k_shape_names[kShapes]; // "1 crate", "2 side by side", ...
+// what each crate shape holds, in both columns, as in all 25 of the game's presets: weapons, buddies (2 stacked:
+// the buddies every team starts the battle with) and one vehicle. The battle needs it: a weapon where the teams'
+// buddies come from stops the load, and so does one vehicle too many for the map's memory
+extern const uint8_t k_shape_type[kShapes];
+const char* type_name(int type); // "weapon", "buddy", "vehicle"
 
 struct Catalogue {
     std::string name[kToys];      // the disc's names, uppercase ("UZI 9MM")
@@ -51,7 +60,7 @@ bool name_ok(const Catalogue& c, const std::string& latin1, std::string* why = n
 std::string latin1_to_utf8(const std::string& s);
 bool utf8_to_latin1(const std::string& s, std::string& out); // false: not UTF-8, or past U+00FF
 
-// a preset's toys are all ones the catalogue offers
+// a preset's toys are all ones the catalogue offers, each of the type its crate shape holds
 bool toys_ok(const Catalogue& c, const Preset& p, std::string* why = nullptr);
 
 // battletoys.ini, in the folder of teambuddies.ini

@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### Added
-- A **Battle Toys** page in the launcher: up to 10 toy sets of your own for Battle, each with a name for the menu
-  and a toy in every crate shape, for crates and super crates. They're saved in battletoys.ini next to
-  teambuddies.ini. USA disc only; the game doesn't show them yet.
+- **Your own Battle Toys**: up to 10 toy sets of your own, made on the launcher's new Battle Toys page, each with a
+  name and a toy in every crate shape, for crates and super crates. They come after Bikes in the Battle menu and
+  are saved in battletoys.ini next to teambuddies.ini. Each crate shape holds what it does in the game's own sets
+  (the 2 stacked crates are the buddies every team starts with), so any set you make loads. USA disc only, and
+  offline for now.
 
 ## 0.11.0 - 2026-12-08
 

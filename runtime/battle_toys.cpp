@@ -10,6 +10,10 @@
 
 namespace bt {
 const char* const k_shape_names[kShapes] = {"1 crate", "2 side by side", "2 stacked", "4 flat", "4 on 2 levels", "8 crates"};
+const uint8_t k_shape_type[kShapes] = {TOY_WEAPON, TOY_WEAPON, TOY_BUDDY, TOY_WEAPON, TOY_BUDDY, TOY_VEHICLE};
+const char* type_name(int type) {
+    return type == TOY_WEAPON ? "weapon" : type == TOY_BUDDY ? "buddy" : type == TOY_VEHICLE ? "vehicle" : "power-up";
+}
 
 static uint16_t u16(const std::vector<uint8_t>& d, size_t o) { return (uint16_t)(d[o] | d[o + 1] << 8); }
 static uint32_t u32(const std::vector<uint8_t>& d, size_t o) {
@@ -91,9 +95,9 @@ bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error) {
         const int32_t icon = (int32_t)u32(eng, r + 8);
         c.type[i] = (uint8_t)std::min<uint32_t>(type, 255);
         // a battle toy: a vehicle, weapon or buddy with a picture for the menu (no NONE.TIM) and a battle icon
-        // (-1: the turrets, the bus, the bosses...)
+        // (-1: the turrets, the bus, the bosses...), but the Kung Fu buddies
         c.offer[i] = (type == TOY_VEHICLE || type == TOY_WEAPON || type == TOY_BUDDY) && icon != -1 &&
-                     lower(ib[i].name) != "none.tim" && !c.name[i].empty();
+                     lower(ib[i].name) != "none.tim" && !c.name[i].empty() && i != TOY_KUNG_FU && i != TOY_SUPER_KUNG_FU;
         if (c.offer[i]) c.menu.push_back((uint16_t)i);
     }
     auto rank = [&](int id) { return c.type[id] == TOY_WEAPON ? 0 : c.type[id] == TOY_BUDDY ? 1 : 2; };
@@ -107,6 +111,7 @@ bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error) {
         for (int k = 0; k < 2; k++) {
             c.world1[k][s] = u16(eng, w1.off + 4 + 4 * s + 2 * k);
             if (c.world1[k][s] >= kToys || !c.offer[c.world1[k][s]]) { error = "the disc's presets hold unknown toys"; return false; }
+            if (c.type[c.world1[k][s]] != k_shape_type[s]) { error = "the disc's presets are not laid out as expected"; return false; }
         }
     // the menu font (FONT12): a glyph number per character, then 8 bytes a glyph (u, v, width, height...).
     // Lowercase letters are left out (f, h, r and y are pictures there), so are '_' (a code) and controls
@@ -183,7 +188,15 @@ bool toys_ok(const Catalogue& c, const Preset& p, std::string* why) {
     for (int k = 0; k < 2; k++)
         for (int s = 0; s < kShapes; s++)
             if (p.toy[k][s] >= kToys || !c.offer[p.toy[k][s]]) {
-                if (why) *why = "toy " + std::to_string(p.toy[k][s]) + " is not one a preset can hold";
+                if (why)
+                    *why = "toy " + std::to_string(p.toy[k][s]) +
+                           (p.toy[k][s] < kToys && !c.name[p.toy[k][s]].empty() ? " (" + toy_label(c, p.toy[k][s]) + ")" : "") +
+                           " is not one a preset can hold";
+                return false;
+            } else if (c.type[p.toy[k][s]] != k_shape_type[s]) {
+                if (why)
+                    *why = std::string(k ? "super crates, " : "crates, ") + k_shape_names[s] + ": a " +
+                           type_name(c.type[p.toy[k][s]]) + " where the game needs a " + type_name(k_shape_type[s]);
                 return false;
             }
     return true;
@@ -279,7 +292,8 @@ std::string serialize(const Catalogue& c, const std::vector<Preset>& presets) {
     o << "; Made with the launcher's Battle Toys page. Each [preset] has a name, as the menu shows it (capitals,\n";
     o << "; accented capitals, digits, spaces and ! & ' ( ) , - . / : ; ?, as much as fits between the menu's arrows),\n";
     o << "; then the toy number of each crate shape, top to bottom (1 crate, 2 side by side, 2 stacked, 4 flat,\n";
-    o << "; 4 on 2 levels, 8 crates), for crates and for super crates. A preset the menu can't show is left out;\n";
+    o << "; 4 on 2 levels, 8 crates), for crates and for super crates: weapons, weapons, buddies, weapons, buddies,\n";
+    o << "; a vehicle, as in the game's own presets. A preset the menu can't show or the battle can't load is left out;\n";
     o << "; " << kMaxPresets << " presets at most.\n";
     for (const Preset& p : presets) {
         o << "\n[preset]\nname = " << latin1_to_utf8(p.name) << "\n";

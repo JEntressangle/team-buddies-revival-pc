@@ -214,6 +214,7 @@ void cd_dma_read_block(u8* dst, u32 bytes);
 bool cd_read_raw_sector(u32 lba, u8* out2352);
 bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
+bool cd_dat_entry(u32 n, std::vector<u8>& out); // BUDDIES.DAT entry n, as on the disc
 void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
 // an upload as the renderer should draw it (Four Fords' loading picture in place of Quarry's, else data itself)
 const u16* extra_loading(int x, int y, int w, int h, const u16* data);

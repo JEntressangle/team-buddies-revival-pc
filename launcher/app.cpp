@@ -1569,7 +1569,8 @@ static void update_dialog() {
 // USA one for now). Presets save as they change, next to teambuddies.ini; the game reads them when it starts.
 static bt::Catalogue s_bt_cat;
 static std::wstring s_bt_cat_key, s_bt_cat_error; // the track file (and its time) the catalogue is from; why not
-static std::vector<std::wstring> s_bt_toys;       // the menus' items: s_bt_cat.menu as "Weapon · Uzi 9mm"
+static std::vector<uint16_t> s_bt_ids[4];         // by toy type, the toys a crate shape of that type may hold
+static std::vector<std::wstring> s_bt_toys[4];    // ... as the menus show them: "Weapon · Uzi 9mm"
 static std::vector<bt::Preset> s_bt;
 static std::vector<std::wstring> s_bt_dropped;    // the file's presets that were left out, and why
 static int s_bt_sel;                              // the preset being edited
@@ -1602,7 +1603,8 @@ static void bt_refresh() {
         s_bt_cat_key = key;
         s_bt_cat = bt::Catalogue();
         s_bt_cat_error.clear();
-        s_bt_toys.clear();
+        for (auto& v : s_bt_ids) v.clear();
+        for (auto& v : s_bt_toys) v.clear();
         s_bt_loaded = false;
         if (!key.empty()) {
             bt::DiscImage img;
@@ -1610,7 +1612,10 @@ static void bt_refresh() {
             if (!img.open(plat::open_file(s_disc.bin, "rb"), err) ||
                 !bt::load_catalogue([&](int n, std::vector<uint8_t>& out) { return img.entry(n, out); }, s_bt_cat, err))
                 s_bt_cat_error = plat::from_utf8(err);
-            for (uint16_t id : s_bt_cat.menu) s_bt_toys.push_back(plat::from_utf8(bt::toy_label(s_bt_cat, id)));
+            for (uint16_t id : s_bt_cat.menu) {
+                s_bt_ids[s_bt_cat.type[id] & 3].push_back(id);
+                s_bt_toys[s_bt_cat.type[id] & 3].push_back(plat::from_utf8(bt::toy_label(s_bt_cat, id)));
+            }
         }
     }
     if (s_bt_cat.ok && !s_bt_loaded) {
@@ -1743,13 +1748,21 @@ static void page_battle_toys() {
     text(L"Crates", {fx, y, dw, 20}, F_LABEL, col::on_surface_variant);
     text(L"Super crates", {fx + dw + 16, y, dw, 20}, F_LABEL, col::on_surface_variant);
     y += 26;
+    // each shape holds what it holds in the game's presets (the battle needs it): weapons, buddies, a vehicle
     for (int s = 0; s < bt::kShapes; s++) {
         const float ry = y + s * pitch;
-        text(plat::from_utf8(bt::k_shape_names[s]), {cx, ry, lw - 12, dh}, F_BODY, col::on_surface);
+        if (s == 2) { // where the teams' buddies come from
+            text(plat::from_utf8(bt::k_shape_names[s]), {cx, ry + 1, lw - 12, 20}, F_BODY, col::on_surface);
+            text(L"Each team's buddies", {cx, ry + 21, lw - 12, 18}, F_BODY_SMALL, col::on_surface_variant);
+        } else {
+            text(plat::from_utf8(bt::k_shape_names[s]), {cx, ry, lw - 12, dh}, F_BODY, col::on_surface);
+        }
+        const int t = bt::k_shape_type[s];
+        const std::vector<uint16_t>& ids = s_bt_ids[t];
         for (int k = 0; k < 2; k++) {
-            int v = (int)(std::find(s_bt_cat.menu.begin(), s_bt_cat.menu.end(), p.toy[k][s]) - s_bt_cat.menu.begin());
-            if (dropdown(ID_BT_TOY + k * 8 + s, {fx + k * (dw + 16), ry, dw, dh}, s_bt_toys, v) && v < (int)s_bt_cat.menu.size()) {
-                p.toy[k][s] = s_bt_cat.menu[v];
+            int v = (int)(std::find(ids.begin(), ids.end(), p.toy[k][s]) - ids.begin());
+            if (dropdown(ID_BT_TOY + k * 8 + s, {fx + k * (dw + 16), ry, dw, dh}, s_bt_toys[t], v) && v < (int)ids.size()) {
+                p.toy[k][s] = ids[v];
                 bt_save();
             }
         }
