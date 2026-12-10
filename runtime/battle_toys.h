@@ -1,0 +1,79 @@
+// battle_toys.h - custom BATTLE TOYS presets (battletoys.ini, next to teambuddies.ini): the toys the disc offers,
+// the rules a preset meets, and the file. Shared by the launcher and the game (no other runtime dependencies).
+// USA disc (SLUS-00869) only: the entry numbers below are that disc's.
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace bt {
+const int kMaxPresets = 10;
+const int kShapes = 6;        // crate shapes, the menu's rows top to bottom
+const int kToys = 180;        // toy numbers 0..179 (TOYS.BIN)
+const int kGamePresets = 25;  // WORLD1 .. BIKES
+const int kNameRoom = 172;    // menu pixels a name may take: between the two arrows (176), a little margin
+const int kNameGap = 2;       // the menu font's pixels between two letters
+
+enum ToyType { TOY_POWERUP = 0, TOY_VEHICLE = 1, TOY_WEAPON = 2, TOY_BUDDY = 3 };
+// BUDDIES.DAT entries the catalogue is read from
+enum { DAT_MENU_TEXT = 9, DAT_TOY_NAMES = 10, DAT_TOY_ICONS = 391, DAT_FONT12 = 398, DAT_ENGINE = 452 };
+extern const char* const k_shape_names[kShapes]; // "1 crate", "2 side by side", ...
+
+struct Catalogue {
+    std::string name[kToys];      // the disc's names, uppercase ("UZI 9MM")
+    uint8_t type[kToys] = {};     // ToyType
+    bool offer[kToys] = {};       // may be in a preset: a vehicle, weapon or buddy with a battle icon
+    std::vector<uint16_t> menu;   // the offered toys as a list shows them: weapons, buddies, vehicles, by name
+    uint8_t glyph_w[256] = {};    // the menu font's width of each Latin-1 character a name may hold, 0 = none
+    uint16_t world1[2][kShapes] = {}; // the first game preset's toys: where a new preset starts
+    bool ok = false;
+};
+
+struct Preset {
+    std::string name;             // Latin-1, as the menu draws it
+    uint16_t toy[2][kShapes];     // [0] crates, [1] super crates; menu rows top to bottom
+};
+
+// read(n, out): BUDDIES.DAT entry n
+using ReadEntry = std::function<bool(int n, std::vector<uint8_t>& out)>;
+// false (and why) when the disc lacks what the presets need
+bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error);
+
+// "Weapon · Uzi 9mm" (UTF-8)
+std::string toy_label(const Catalogue& c, int id);
+
+// names: a typed character as the menu has it (lowercase to capitals), 0 when the menu font cannot draw it
+uint8_t name_char(const Catalogue& c, uint32_t code_point);
+int name_width(const Catalogue& c, const std::string& latin1); // menu pixels; -1 with a character it can't draw
+bool name_ok(const Catalogue& c, const std::string& latin1, std::string* why = nullptr);
+std::string latin1_to_utf8(const std::string& s);
+bool utf8_to_latin1(const std::string& s, std::string& out); // false: not UTF-8, or past U+00FF
+
+// a preset's toys are all ones the catalogue offers
+bool toys_ok(const Catalogue& c, const Preset& p, std::string* why = nullptr);
+
+// battletoys.ini, in the folder of teambuddies.ini
+std::string file_path(const std::string& ini_path);
+struct Loaded {
+    std::vector<Preset> presets;        // the valid ones, at most kMaxPresets, in the file's order
+    std::vector<std::string> dropped;   // why each other one was left out (UTF-8, one line each)
+    bool exists = false;
+};
+Loaded load_file(const Catalogue& c, const std::string& path);
+Loaded parse(const Catalogue& c, const std::string& text);
+std::string serialize(const Catalogue& c, const std::vector<Preset>& presets);
+bool save_file(const Catalogue& c, const std::string& path, const std::vector<Preset>& presets); // temp file, then swap
+
+// BUDDIES.DAT read straight from a disc image's track file (raw 2352-byte sectors, or a 2048-byte ISO)
+struct DiscImage {
+    FILE* f = nullptr;
+    long long sector_size = 2352, data_offset = 24;
+    uint32_t dat_lba = 0, dat_size = 0;
+    std::vector<uint8_t> index;
+    bool open(FILE* file, std::string& error); // takes the file (closed with this)
+    bool entry(int n, std::vector<uint8_t>& out);
+    ~DiscImage();
+};
+} // namespace bt

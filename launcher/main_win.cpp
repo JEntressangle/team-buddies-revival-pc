@@ -287,6 +287,15 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         if (m == WM_SYSKEYDOWN) break; // Alt+F4 and the rest: the system's
+        if (ui::text_focused()) { // a text field: its editing keys (the characters come as WM_CHAR)
+            const int k = w == VK_BACK ? ui::TK_BACK : w == VK_DELETE ? ui::TK_DELETE : w == VK_LEFT ? ui::TK_LEFT
+                        : w == VK_RIGHT ? ui::TK_RIGHT : w == VK_HOME ? ui::TK_HOME : w == VK_END ? ui::TK_END
+                        : w == VK_RETURN || w == VK_TAB ? ui::TK_DONE : 0;
+            if (k) ui::in.typed.push_back(k);
+            if (w == VK_ESCAPE) ui::in.escape = true;
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        }
     }
         if (w == VK_ESCAPE) ui::in.escape = true;
         if (w == VK_RETURN) app_key_enter();
@@ -296,6 +305,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 : w == VK_PRIOR ? NK_PAGE_UP : NK_PAGE_DOWN);
         else if (w == VK_SPACE && !(l & (1 << 30))) app_key_nav(NK_CHOOSE);
         InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    case WM_CHAR: // what a key typed, after the keyboard layout and dead keys (^ then e: ê)
+        if (ui::text_focused() && w >= 0x20 && w != 0x7F && (w < 0xD800 || w > 0xDFFF)) {
+            ui::in.typed.push_back((int)w);
+            InvalidateRect(h, nullptr, FALSE);
+        }
         return 0;
     case WM_TIMER: app_timer((int)w); return 0;
     case WM_ACTIVATE:

@@ -2,6 +2,7 @@
 // ui_d2d.cpp (Direct2D/DirectWrite, Windows) or linux/ui_soft.cpp (software, Linux); the widgets are in ui.cpp.
 // Every repaint redraws the whole window; widgets draw themselves and read the mouse in the same call.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -52,7 +53,9 @@ struct Input {
     bool released = false;    // went up this frame
     float wheel = 0;          // notches this frame
     bool enter = false, escape = false;
+    std::vector<int> typed;   // for the text field being typed in: characters, and TextKey for the editing keys
 };
+enum TextKey { TK_BACK = -1, TK_DELETE = -2, TK_LEFT = -3, TK_RIGHT = -4, TK_HOME = -5, TK_END = -6, TK_DONE = -7 };
 extern Input in;
 extern float W, H;            // window size in DIPs
 
@@ -96,6 +99,11 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
 bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled = true);
 float segmented_width(const std::vector<std::wstring>& items);
+// a one-line text field, typed in after a click (Enter, Escape or a click elsewhere lets go). Each change is
+// offered to accept, which may rewrite the text (capitals...) and returns false to refuse it; true when s changed
+bool text_field(int id, Rc r, std::wstring& s, const std::function<bool(std::wstring&)>& accept, const std::wstring& hint = L"",
+                bool enabled = true);
+bool text_focused();          // a text field takes the keyboard: the platform layer sends it typing, not navigation
 void popups();                // call last: draws the open dropdown menu and handles its clicks
 // a dialog is up (say so every frame, before drawing): no widget takes input but those drawn between
 // modal_drawing(true) and modal_drawing(false)
