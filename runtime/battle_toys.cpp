@@ -57,10 +57,30 @@ static std::string title_case(const std::string& s) { // "UZI 9MM" -> "Uzi 9mm",
     return o;
 }
 
+// BUDDIES.DAT entries the catalogue is read from, by disc: the toys' names (in English), the engine's BIND (TOYS.BIN
+// and the presets), the toys' menu pictures and the menu font. The last three are the same bytes on both discs; the
+// European one has its texts in three languages, so they sit further on. The disc is the one whose names entry is
+// the list of toy names
+struct DatLayout { int names, engine, icons, font; };
+static const DatLayout k_layouts[] = {
+    {10, 452, 391, 398},   // USA, SLUS-00869
+    {16, 914, 761, 768},   // Europe (En/Fr/De), SCES-01923: French at 17, German at 18
+};
+
 bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error) {
     c = Catalogue();
     std::vector<uint8_t> names, eng, icons, font;
-    if (!read(DAT_TOY_NAMES, names) || !read(DAT_ENGINE, eng) || !read(DAT_TOY_ICONS, icons) || !read(DAT_FONT12, font)) {
+    const DatLayout* lay = nullptr;
+    for (const DatLayout& l : k_layouts) {
+        static const char head[] = "## Toy Names";
+        if (read(l.names, names) && names.size() > sizeof head && !memcmp(names.data(), head, sizeof head - 1)) { lay = &l; break; }
+    }
+    if (!lay) {
+        error = "the disc has no list of toy names where the USA disc (SLUS-00869) or the European En/Fr/De one "
+                "(SCES-01923) has it";
+        return false;
+    }
+    if (!read(lay->engine, eng) || !read(lay->icons, icons) || !read(lay->font, font)) {
         error = "the disc's BUDDIES.DAT could not be read";
         return false;
     }
@@ -288,7 +308,7 @@ Loaded load_file(const Catalogue& c, const std::string& path) {
 
 std::string serialize(const Catalogue& c, const std::vector<Preset>& presets) {
     std::ostringstream o;
-    o << "; Team Buddies: your own BATTLE TOYS presets, after BIKES in the game's list (USA disc).\n";
+    o << "; Team Buddies: your own BATTLE TOYS presets, after BIKES in the game's list (USA or European En/Fr/De disc).\n";
     o << "; Made with the launcher's Battle Toys page. Each [preset] has a name, as the menu shows it (capitals,\n";
     o << "; accented capitals, digits, spaces and ! & ' ( ) , - . / : ; ?, as much as fits between the menu's arrows),\n";
     o << "; then the toy number of each crate shape, top to bottom (1 crate, 2 side by side, 2 stacked, 4 flat,\n";

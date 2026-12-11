@@ -74,7 +74,9 @@ the few it cannot pair are checked by hand (`recomp --dis`) in its OVERRIDES. Th
 European archive too (`cdrom.cpp` knows each disc's layout: the level block starts at entry 213 on the USA disc and
 513 on the European one, the same bytes), but keep Quarry's loading picture: the European disc draws its own
 pictures at 640 x 512, not the 640 x 480 ones the extra maps' letters are cut from. A European build cannot play
-online with a USA one (other code, other RAM), and the matchmaking server keeps them apart by build.
+online with a USA one (other code, other RAM), and the matchmaking server keeps them apart by build. Its tables
+predate your own Battle Toys: running the script again on this disc adds their patches; until then it keeps the
+game's presets (the launcher's Battle Toys page needs the USA disc or SCES-01923).
 
 **The other European disc (SCES-01923, En/Fr/De), experimental:** the same code as SCES-02986 at the same addresses,
 but one table in `SYS.BIN` is 480 bytes shorter, so its data, the engine and the overlays sit 0x1E0 lower. It has

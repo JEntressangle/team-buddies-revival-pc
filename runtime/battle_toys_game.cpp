@@ -1,15 +1,17 @@
 // battle_toys_game.cpp - your own BATTLE TOYS presets in the game (the launcher's Battle Toys page makes them; the
-// file and its rules are battle_toys.cpp's). USA build (SLUS-00869) only.
+// file and its rules are battle_toys.cpp's). The USA build (SLUS-00869) and the European En/Fr/De one (SCES-01923):
+// the addresses below are the USA build's, ra() gives them on the other (region.h).
 //
 // The game's 25 presets are 28-byte tables in two BINDs of BUDDIES.DAT: u16 6, u16 0, then crates / super crates
 // toy numbers for the 6 crate shapes. BATTLE SELECT (MNU) steps its BATTLE TOYS index (BS_TOYS) through 0..24,
 // skipping those not open yet (a byte each at OPENED), shows the name (the menu text 165 + index) and the icons (a
 // pointer per preset to the menu BIND's table + 4), and START keeps index + 41 in SETTINGS + 12; as the battle
 // loads, ENG 80080EFC hands the engine BIND's entry SETTINGS + 12 + 10 to GAME 800E7E10, which turns the toys into
-// the crates' contents (read once, not kept). The recompiler's patches (recomp/region_usa.inc) call the functions
-// below at those spots: index 25 and up are your presets, always open, their name and table written to RAM the
-// kernel area leaves free (BT_RAM) just before the game reads them. With no preset (or on a European build) every
-// function returns what the game's own instruction gives.
+// the crates' contents (read once, not kept). The recompiler's patches (recomp/region_usa.inc, carried over to
+// region_sces01923.inc by tools/region_pal.py) call the functions below at those spots: index 25 and up are your
+// presets, always open, their name and table written to RAM the kernel area leaves free (BT_RAM) just before the
+// game reads them. With no preset every function returns what the game's own instruction gives. The other European
+// build (SCES-02986) gets none: its patch table (region_pal.inc) predates the presets.
 // What a preset may hold is what the battle can load (bt::k_shape_type, no Kung Fu buddies): the crates' 2 stacked
 // are the buddies every team starts with (ENG 8006E4AC), and the toys share what memory the map leaves: the game's
 // presets have one vehicle a column, and with eight the load already never ends on most maps.
@@ -38,8 +40,7 @@ static const std::vector<bt::Preset>& presets() { return s_in_session ? s_net : 
 void bt_game_init() {
     s_presets.clear();
     s_cat = bt::Catalogue();
-#if !TB_REGION_PAL // the European builds keep the game's presets: the patches are the USA build's
-    if (strcmp(game_code(), "SLUS-00869") != 0) return;
+    if (strcmp(game_code(), "SLUS-00869") != 0 && strcmp(game_code(), "SCES-01923") != 0) return;
     const std::string path = bt::file_path(g_ini_path);
     std::string err;
     if (!bt::load_catalogue([](int n, std::vector<uint8_t>& out) { return cd_dat_entry((u32)n, out); }, s_cat, err)) {
@@ -50,7 +51,6 @@ void bt_game_init() {
     for (const std::string& d : l.dropped) plog("battle toys: left out of %s: %s\n", path.c_str(), d.c_str());
     s_presets = l.presets;
     if (l.exists) plog("battle toys: %zu of your presets after BIKES (%s)\n", s_presets.size(), path.c_str());
-#endif
 }
 
 // ---------------------------------------------------------------- online
@@ -128,17 +128,9 @@ void bt_net_end() {
 }
 
 // ---------------------------------------------------------------- the recompiler's patches
-#if TB_REGION_PAL
-u32 bt_count(u32 game) { return game; }
-u32 bt_open(u32 addr) { return mem_read8(addr); }
-u32 bt_clamp(u32 index) { return index; }
-u32 bt_name(u32 addr) { return mem_read32(addr); }
-u32 bt_icons(u32 addr) { return mem_read32(addr); }
-u32 bt_crates(u32, u32 addr) { return mem_read32(addr); }
-#else
-static const u32 BS_TOYS = 0x800CF398u;        // s16: BATTLE SELECT's BATTLE TOYS index
-static const u32 TOYS_SETTING = 0x8004B3A0u;   // SETTINGS + 12: the crate contents a battle starts with (-1: the level's)
-static const u32 FIRST = 41;                   // ... is the BATTLE TOYS index + 41 (WORLD1: engine BIND entry 51)
+static const u32 BS_TOYS = ra(0x800CF398u);           // s16: BATTLE SELECT's BATTLE TOYS index
+static const u32 TOYS_SETTING = ra(0x8004B394u) + 12; // SETTINGS + 12: the crate contents a battle starts with:
+static const u32 FIRST = 41;                          // the BATTLE TOYS index + 41 (-1: the level's; WORLD1: entry 51)
 static const u32 BT_RAM = 0x8000D000u;         // a preset's table (28 bytes), then its name (BT_NAME, 64 bytes)
 static const u32 BT_NAME = BT_RAM + 0x20u;     // free: six.cpp ends at 0x8000CE80, the exception stack is at 0x8000FF00
 
@@ -208,4 +200,3 @@ u32 bt_crates(u32 bind, u32 addr) {
     plog("battle toys: preset %d is not in the list: WORLD1's toys\n", v - (s32)FIRST - bt::kGamePresets + 1);
     return mem_read32(bind + 8 + 40 * (FIRST + 10) + 32);
 }
-#endif

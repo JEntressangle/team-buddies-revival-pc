@@ -1566,7 +1566,8 @@ static void update_dialog() {
 
 // ---------------------------------------------------------------- Battle Toys: your own presets (battletoys.ini)
 // The toys, their names, which ones a preset may hold and the letters the menu draws all come from the disc (the
-// USA one for now). Presets save as they change, next to teambuddies.ini; the game reads them when it starts.
+// USA one, or the European En/Fr/De one). Presets save as they change, next to teambuddies.ini; the game reads them
+// when it starts.
 static bt::Catalogue s_bt_cat;
 static std::wstring s_bt_cat_key, s_bt_cat_error; // the track file (and its time) the catalogue is from; why not
 static std::vector<uint16_t> s_bt_ids[4];         // by toy type, the toys a crate shape of that type may hold
@@ -1579,7 +1580,8 @@ static std::wstring s_bt_note;                    // why the name field refused 
 static bool s_bt_arm;                             // Delete was pressed once: the next press deletes
 static bool s_shots;                              // drawing the test snapshots: nothing is saved
 
-static bool bt_usa() { return s_disc.state == 1 && s_disc.code == L"SLUS-00869"; }
+// the discs the presets know (battle_toys.cpp: k_layouts; the game's patches: region_usa.inc, region_sces01923.inc)
+static bool bt_disc_ok() { return s_disc.state == 1 && (s_disc.code == L"SLUS-00869" || s_disc.code == L"SCES-01923"); }
 static std::string bt_path() { return bt::file_path(s_ini); }
 static std::wstring bt_w(const std::string& latin1) { return plat::from_utf8(bt::latin1_to_utf8(latin1)); }
 static std::string bt_latin1(const std::wstring& s) { // the field holds only characters the menu font has (all Latin-1)
@@ -1598,7 +1600,7 @@ static void bt_select(int i) {
 
 // the catalogue of the disc chosen now (read once per track file), then the presets file
 static void bt_refresh() {
-    const std::wstring key = bt_usa() ? s_disc.bin + L"|" + std::to_wstring(s_disc.bin_time) : L"";
+    const std::wstring key = bt_disc_ok() ? s_disc.bin + L"|" + std::to_wstring(s_disc.bin_time) : L"";
     if (key != s_bt_cat_key) {
         s_bt_cat_key = key;
         s_bt_cat = bt::Catalogue();
@@ -1658,7 +1660,7 @@ static void page_battle_toys() {
     using namespace ui;
     bt_refresh();
     const float cx = content_x(), cw = content_w();
-    const bool ready = s_bt_cat.ok, warn = bt_usa() && ready && !s_bt_dropped.empty();
+    const bool ready = s_bt_cat.ok, warn = bt_disc_ok() && ready && !s_bt_dropped.empty();
     page_header(L"Battle Toys", warn ? L"" : L"Your own sets of toys for Battle, after Bikes in the game's BATTLE TOYS list (up to 10). "
                                              L"Changes save on their own. The game picks them up the next time it starts.");
     if (warn) { // in place of the line above: what the file had that the menu can't show, gone at the next change
@@ -1670,11 +1672,11 @@ static void page_battle_toys() {
     }
     const float nw = text_width(L"New preset", F_LABEL) + 48;
     if (button_tonal(ID_BT_NEW, {cx + cw - nw, 40, nw, 40}, L"New preset", 0, ready && (int)s_bt.size() < bt::kMaxPresets)) bt_new();
-    if (!bt_usa()) {
-        bt_message(136, ic::info, s_disc.state == 1 ? L"Your own presets need the USA disc (SLUS-00869) for now. With this disc the game "
-                                                      L"keeps its own presets."
-                                                    : L"Choose your Team Buddies disc (USA, SLUS-00869) first: the toys and their names "
-                                                      L"come from it.");
+    if (!bt_disc_ok()) {
+        bt_message(136, ic::info, s_disc.state == 1 ? L"Your own presets need the USA disc (SLUS-00869) or the European English, French "
+                                                      L"and German one (SCES-01923). With this disc the game keeps its own presets."
+                                                    : L"Choose your Team Buddies disc (USA SLUS-00869, or Europe SCES-01923) first: the "
+                                                      L"toys and their names come from it.");
         return;
     }
     if (!ready) { bt_message(136, ic::warning, L"The toys couldn't be read from the disc: " + s_bt_cat_error + L"."); return; }
@@ -2000,8 +2002,9 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     s_bt = presets;
     s_bt_dropped = dropped;
     const DiscInfo disc = s_disc;
-    s_disc.code = L"SCES-02986";
+    s_disc.code = L"SCES-02986"; // the European disc whose presets stay the game's
     s_disc.title = L"Team Buddies (Europe)";
+    s_disc.detail = L"Team Buddies (Europe) (En,Es,It).cue \u00B7 SCES-02986";
     ui::snapshot(dir + L"launcher_battle_toys_europe.png", draw, 2);
     s_disc = DiscInfo();
     ui::snapshot(dir + L"launcher_battle_toys_nodisc.png", draw, 2);

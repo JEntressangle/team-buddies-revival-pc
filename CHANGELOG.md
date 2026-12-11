@@ -7,7 +7,8 @@
   name and a toy in every crate shape, for crates and super crates. They come after Bikes in the Battle menu and
   are saved in battletoys.ini next to teambuddies.ini. Each crate shape holds what it does in the game's own sets
   (the 2 stacked crates are the buddies every team starts with), so any set you make loads. Online, everyone
-  plays with the host's sets and gets their own back afterwards. USA disc only.
+  plays with the host's sets and gets their own back afterwards. The USA disc and the European English, French and
+  German one (SCES-01923); a set made with one works with the other.
 
 ## 0.11.0 - 2026-12-08
 

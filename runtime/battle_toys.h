@@ -1,6 +1,7 @@
 // battle_toys.h - custom BATTLE TOYS presets (battletoys.ini, next to teambuddies.ini): the toys the disc offers,
 // the rules a preset meets, and the file. Shared by the launcher and the game (no other runtime dependencies).
-// USA disc (SLUS-00869) only: the entry numbers below are that disc's.
+// The USA disc (SLUS-00869) and the European En/Fr/De one (SCES-01923): their toys are the same (the same toy
+// numbers, so a file serves both), read from other entries of their archives (battle_toys.cpp: k_layouts).
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -21,8 +22,6 @@ enum ToyType { TOY_POWERUP = 0, TOY_VEHICLE = 1, TOY_WEAPON = 2, TOY_BUDDY = 3 }
 // Kung Fu's animations are read from memory that doesn't exist (ENG 800939B0 as the battle starts: a crash on a
 // PS1), and Super Kung Fu is invisible
 const int TOY_KUNG_FU = 31, TOY_SUPER_KUNG_FU = 111;
-// BUDDIES.DAT entries the catalogue is read from
-enum { DAT_MENU_TEXT = 9, DAT_TOY_NAMES = 10, DAT_TOY_ICONS = 391, DAT_FONT12 = 398, DAT_ENGINE = 452 };
 extern const char* const k_shape_names[kShapes]; // "1 crate", "2 side by side", ...
 // what each crate shape holds, in both columns, as in all 25 of the game's presets: weapons, buddies (2 stacked:
 // the buddies every team starts the battle with) and one vehicle. The battle needs it: a weapon where the teams'
