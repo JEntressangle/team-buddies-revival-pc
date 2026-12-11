@@ -9,14 +9,15 @@
 // Session: TeamBuddies.exe --host [port]   or   --join <address>[:port]   (optional --delay N)
 //   1. client -> HELLO (protocol, build, disc fingerprint, its LAN address); the host checks it, gives it the
 //      next free player number (2-6) and answers WELCOME with the settings that change emulation (CPU speed,
-//      widescreen hack). The client measures the ping.
+//      widescreen hack) and its BATTLE TOYS presets (battle_toys_game.cpp). The client measures the ping.
 //   2. host -> its memory cards (a client uses them in memory only, its own cards stay untouched)
 //   3. lobby: the host keeps sending every client the player list with addresses (as the host sees them, and
 //      each one's LAN address); the clients punch holes to each other (PUNCH both ways at once). A client
-//      sends READY with its pings and which players it reaches both ways.
+//      sends READY with its pings, which players it reaches both ways and whether it could read the host's presets.
 //   4. the host presses Start (2-6 players): START with the input delay, the number of players, the multitap
 //      (3-4 players: all pads in port 1, as the game wants for 4 humans; 5-6: g_six, six.cpp) and the pairs of clients that could not
-//      reach each other: their input goes through the host, which forwards it. Everyone boots at frame 0.
+//      reach each other: their input goes through the host, which forwards it, and whether everyone plays with the
+//      host's presets (every client read them) or nobody has any. Everyone boots at frame 0.
 //   Every 120 frames each machine adds a RAM fingerprint to its input; any mismatch, a player leaving or going
 //   silent ends the session for everyone, and every game continues offline.
 //   Every machine asks its router for a UDP port forward for its own port (UPnP, PCP or NAT-PMP, port_forward.cpp)
@@ -35,7 +36,8 @@
 // netplay_ui.cpp (Windows), sdl/netplay_ui_sdl.cpp (the SDL build).
 // Test harness: TB_NET_START=n (host starts once n players are ready; hidden runs: 2), TB_NET_BLOCK=2-3[,2-4] (those clients
 // never reach each other directly: relayed), TB_NET_LOSS=percent, TB_NET_DESYNC=frame, TB_NET_RELAY=1 (matchmaking:
-// this client reaches the host only through the server's relay).
+// this client reaches the host only through the server's relay), TB_NET_TOYS_BAD=1 (this client cannot read the
+// host's presets).
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -92,7 +94,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 16: the match server as input referee (ref_sync)
 // 17: Battle Hill's map variant redrawn, and with 3 or 4 players too (six.cpp: variant)
 // 18: computer teams online: the host's SQUARE in TEAM SELECT, and a player who left (online_menu.cpp: Flow::cpu)
-const u16 PROTO = 18; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 19; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -104,6 +106,7 @@ const u16 PROTO = 18; // 4: the frames of a load take no input (netplay_sync);
                       // 14: Four Fords' new layout (fourfords.inc: a whole map, level_gen.cpp: read_design "map:")
                       // 15: a 48th map, Death Match with 2-6 players (cdrom.cpp: map48.inc, BATTLE SELECT file 47;
                       //     six.cpp MAPS: its bases 5 and 6)
+                      // 19: the host's BATTLE TOYS presets for everyone (Welcome: toys, Ready: toys, Start: toys)
 const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
@@ -120,6 +123,7 @@ const u32 DEAF_WAIT = 500;      // the host: how long it gathers the players' wo
 const u32 RELAY_AFTER = 2500;   // matchmaking: how long a player tries the host directly before also trying the relay
 const u32 FIND_WAIT = 8000;     // matchmaking: how long the server may take to put this machine in a room
 const u16 NO_RTT = 0xFFFF;
+const int TOYS_BYTES = 800;     // the host's BATTLE TOYS presets in its WELCOME (bt_net_blob: 762 at most)
 
 enum : u8 { P_HELLO = 1, P_WELCOME, P_REJECT, P_CARD, P_NEED, P_READY, P_START, P_INPUT, P_BYE, P_LOBBY, P_PUNCH,
             P_EMOTE, P_PING };
@@ -129,20 +133,26 @@ struct NetInput { u16 buttons; u8 lx, ly, rx, ry; };
 struct NetAddr { u32 ip; u16 port; };   // network byte order
 struct Hdr { u32 magic; u8 type; };
 struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; };
-struct Welcome { Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog; };
+// toys: the host's BATTLE TOYS presets (bt_net_blob), toys_len bytes of it sent
+struct Welcome {
+    Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog;
+    u16 toys_len; u8 toys[TOYS_BYTES];
+};
 struct Reject { Hdr h; char reason[120]; };
 struct CardChunk { Hdr h; u16 index; u8 data[CHUNK]; };
 struct Need { Hdr h; u8 bits[CHUNKS / 8]; };
 // delay: the client's --delay (0 = automatic); direct: bit j = player j answered its punches;
-// rtt: best round trips in ms to the host and to each player (NO_RTT = none). rev in all three: the room's revision
-// (up by one whenever a player comes, goes or moves up): the host counts a READY, and a client takes START, only
-// for the room as it is now
-struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; };
+// rtt: best round trips in ms to the host and to each player (NO_RTT = none); toys: the fingerprint of the host's
+// presets as this client read them (bt_net_take; 0: it could not). rev in all three: the room's revision (up by one
+// whenever a player comes, goes or moves up): the host counts a READY, and a client takes START, only for the room
+// as it is now
+struct Ready { Hdr h; u8 delay, direct; u16 rtt_host; u16 rtt[MAX_PLAYERS]; u16 rev; u64 toys; };
 struct LobbyEntry { u32 id; NetAddr pub, lan; };
 struct Lobby { Hdr h; u8 you, count; LobbyEntry p[MAX_PLAYERS]; u16 rev; };   // p[0] is the host
 // relay[a]: bit b = players a and b reach each other only through the host
-// ref: the match server decides the inputs (ref_sync), the delay is not used
-struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref; };
+// ref: the match server decides the inputs (ref_sync), the delay is not used; toys: everyone plays with the host's
+// presets (0: nobody has any)
+struct Start { Hdr h; u8 delay, players, multitap, you; u8 relay[MAX_PLAYERS]; u16 rev; u8 ref, toys; };
 // t: sender's clock (0 in an answer), t_echo: the t this answers; heard: the sender gets the receiver's punches
 struct Punch { Hdr h; u32 id; u8 slot, heard; u32 t, t_echo; };
 // kind: why the sender is gone (the waiting room's byes are a bare Hdr: read as BYE_LEFT)
@@ -270,8 +280,11 @@ double s_snap_cpi = 2.0;
 bool s_snap_widescreen = false;
 bool s_snap_analog = true;
 std::vector<u8> s_snap_card[2];
+std::vector<u8> s_snap_toys;    // its BATTLE TOYS presets (bt_net_blob)
 // the session's settings (the host's) and, on a client, the host's memory cards: put in by the soft reset
-struct SessionSettings { double cpi; bool widescreen, multitap, analog; } s_session = {2.0, false, false, true};
+// toys: the host's BATTLE TOYS presets (bt_net_session), else none
+struct SessionSettings { double cpi; bool widescreen, multitap, analog, toys; };
+SessionSettings s_session = {2.0, false, false, true, false};
 std::vector<u8> s_rx_cards;
 bool s_pending_start = false;   // the lobby is done: the next soft reset begins the session
 // the session's first frames, power-on to BATTLE SELECT: every machine runs them by itself as fast as it can, unseen
@@ -997,7 +1010,9 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     w.analog = s_snap_analog;
     w.t_echo = t_echo;
     w.slot = (u8)slot;
-    send_to(w, to);
+    w.toys_len = (u16)std::min<size_t>(s_snap_toys.size(), sizeof w.toys);
+    if (w.toys_len) memcpy(w.toys, s_snap_toys.data(), w.toys_len);
+    send_raw(&w, (int)(offsetof(Welcome, toys) + w.toys_len), to);
 }
 void reject(const sockaddr_in& to, const char* why) {
     Reject r;
@@ -1035,6 +1050,8 @@ bool host_session(int port, int forced_delay, u64 disc) {
     u32 host_id = (u32)std::random_device{}() | 1, last_lobby = 0, start_at = 0, last_punch = 0;
     u16 rev = 1; // the room's revision (Ready, Lobby, Start): a change goes out in a LOBBY at once
     u8 buf[2048];
+    // its presets, read back as its players read them (the session's list is the same on every machine)
+    const u64 toys = s_snap_toys.size() <= (size_t)TOYS_BYTES ? bt_net_take(s_snap_toys.data(), s_snap_toys.size()) : 0;
     sockaddr_in from;
     auto bye_all = [&] {
         Hdr bye = {MAGIC, P_BYE};
@@ -1249,13 +1266,22 @@ bool host_session(int port, int forced_delay, u64 disc) {
         plog("netplay: input delay %d (set by hand) is below the %d this ping needs: expect waits\n", s_delay,
              std::min<int>(delay_for_rtt(worst), MAX_DELAY));
     s_slot = 0;
-    s_session = {s_snap_cpi, s_snap_widescreen, s_players >= 3, s_snap_analog}; // the host's own, as its players got them
+    // the host's presets for everyone only if every client read them as the host did: one list everywhere
+    bool toys_on = toys != 0;
+    for (int k = 1; k < s_players; k++)
+        if (toys && cl[k].r.toys != toys) {
+            toys_on = false;
+            plog("netplay: player %d could not read your BATTLE TOYS presets\n", k + 1);
+        }
+    // the host's own, as its players got them
+    s_session = {s_snap_cpi, s_snap_widescreen, s_players >= 3, s_snap_analog, toys_on};
     init_hdr(s_start_pkt, P_START);
     s_start_pkt.delay = (u8)s_delay;
     s_start_pkt.players = (u8)s_players;
     s_start_pkt.multitap = s_players >= 3;
     s_start_pkt.rev = rev;
     s_start_pkt.ref = s_ref_want;
+    s_start_pkt.toys = toys_on;
     memcpy(s_start_pkt.relay, s_relay, sizeof s_relay);
     for (int k = 1; k < s_players; k++) {
         s_to[k] = cl[k].addr;
@@ -1341,6 +1367,9 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     u32 best = 0xFFFFFFFF, t0 = now_ms(), last_send = 0, last_punch = 0, last_rx = now_ms(), last_hello = 0;
     double cpi = 2.0;
     bool widescreen = false, analog = true, started = false;
+    std::vector<u8> toys_got;   // the host's presets, as the last WELCOME had them
+    u64 toys = 0;               // ... as this machine read them (bt_net_take)
+    bool toys_read = false;
     static std::vector<u8> img(2 * CARD_BYTES);
     static bool have[CHUNKS];
     memset(have, 0, sizeof have);
@@ -1414,6 +1443,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
             init_hdr(r, P_READY);
             r.delay = (u8)(forced_delay > 0 ? forced_delay : 0);
             r.rev = lobby_rev;
+            r.toys = toys;
             r.rtt_host = (u16)(best < NO_RTT ? best : NO_RTT - 1);
             for (int j = 0; j < MAX_PLAYERS; j++) {
                 r.rtt[j] = NO_RTT;
@@ -1489,13 +1519,20 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 return false;
             }
             if (type == P_BYE) { fail("The host closed the game."); return false; }
-            if (type == P_WELCOME && n >= (int)sizeof(Welcome)) {
+            if (type == P_WELCOME && n >= (int)offsetof(Welcome, toys)) {
                 Welcome w = read_pkt<Welcome>(buf, n);
                 u32 rtt = now_ms() - w.t_echo;
                 if (rtt < best) best = rtt;
                 cpi = w.cpi;
                 widescreen = w.widescreen != 0;
                 analog = w.analog != 0;
+                // the host's presets: read once (again only if they differ: every WELCOME has the same)
+                const size_t tl = std::min<size_t>({w.toys_len, sizeof w.toys, n - offsetof(Welcome, toys)});
+                if (!toys_read || toys_got.size() != tl || !std::equal(toys_got.begin(), toys_got.end(), w.toys)) {
+                    toys_got.assign(w.toys, w.toys + tl);
+                    toys = tl == w.toys_len ? bt_net_take(w.toys, tl) : bt_net_take(nullptr, 0);
+                    toys_read = true;
+                }
                 if (!welcomes) { me = w.slot; plog("netplay: joined as player %d\n", me + 1); }
                 if (phase == 0 && ++welcomes >= 5) {
                     phase = 1;
@@ -1585,7 +1622,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     for (int j = 1; j < s_players; j++)
         if (j != s_slot) plog("netplay: player %d: %s\n", j + 1, relayed(s_slot, j) ? "relayed through the host" : addr_str(s_to[j]).c_str());
     for (int j = 0; j < s_players; j++) if (s_has_to[j] && virt_slot(s_to[j]) >= 0) s_mm.relayed = true;
-    s_session = {cpi, widescreen, st.multitap != 0, analog};
+    s_session = {cpi, widescreen, st.multitap != 0, analog, st.toys != 0};
     s_rx_cards = img;
     return true;
 }
@@ -2662,6 +2699,7 @@ static void start_lobby(const Plan& p) {
     s_snap_widescreen = s_settings_applied ? s_saved_widescreen : g_settings.widescreen;
     s_snap_analog = s_settings_applied ? s_saved_analog : g_settings.analog_stick;
     for (int k = 0; k < 2; k++) s_snap_card[k] = card_image(k);
+    s_snap_toys = bt_net_blob(); // this machine's own presets, whatever a session before left in use
     s_cancel = false;
     s_start_req = false;
     s_emote_req = 0;
@@ -2763,6 +2801,7 @@ void netplay_machine_reset() {
         const double cpi = s_players >= 5 ? SIX_CPI : s_session.cpi;
         apply_session_settings(cpi, s_session.widescreen, s_session.multitap, s_session.analog);
         six_session(s_players);
+        bt_net_session(s_session.toys);
         if (s_players >= 5) plog("six: CPU %.3g cycles per instruction (the host's setting %.3g)\n", cpi, s_session.cpi);
         if (s_slot != 0) { // the host's cards, in memory only
             card_replace(0, &s_rx_cards[0]);
@@ -2787,6 +2826,7 @@ void netplay_machine_reset() {
         if (online_menu_reopen_pending()) platform_restart_hide(); // back to the ONLINE screen, unseen
         restore_settings();
         six_session(0);
+        bt_net_end();
         if (s_foreign_cards) {
             cards_open_own();
             s_foreign_cards = false;

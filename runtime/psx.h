@@ -215,6 +215,11 @@ bool cd_read_raw_sector(u32 lba, u8* out2352);
 bool cd_find_file(const char* name, u32& lba, u32& size);
 std::vector<u8> cd_read_file(const char* name);
 bool cd_dat_entry(u32 n, std::vector<u8>& out); // BUDDIES.DAT entry n, as on the disc
+// your own BATTLE TOYS online (battle_toys_game.cpp): every player of a session has the host's presets, or none
+std::vector<u8> bt_net_blob();               // the host: this machine's own presets, for its WELCOME
+u64 bt_net_take(const u8* blob, size_t n);   // the host's, read with this disc for the session (0: not readable)
+void bt_net_session(bool on);                // the session begins: what bt_net_take read, or none
+void bt_net_end();                           // this machine's own presets again
 void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
 // an upload as the renderer should draw it (Four Fords' loading picture in place of Quarry's, else data itself)
 const u16* extra_loading(int x, int y, int w, int h, const u16* data);
