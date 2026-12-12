@@ -32,10 +32,17 @@ void detail::frame_start(double dt, bool snap) {
     if (!snap && s_pop.open && in.escape) s_pop.open = false;
 }
 
+static int s_focus;        // the text field being typed in (0: none)
+static size_t s_caret;    // its caret, in characters
+static bool s_focus_seen; // it was drawn in this frame: a page left behind lets go of it
+
 bool detail::frame_finish() {
     if (in.released) s_active = 0;
     in.pressed = in.released = in.enter = in.escape = false;
     in.wheel = 0;
+    in.typed.clear();
+    if (!s_focus_seen) s_focus = 0;
+    s_focus_seen = false;
     return s_animating || s_again;
 }
 
@@ -211,6 +218,52 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
         s_pop.scroll = -1;
         request_frame();
     }
+    return changed;
+}
+
+bool text_focused() { return s_focus != 0; }
+
+bool text_field(int id, Rc r, std::wstring& s, const std::function<bool(std::wstring&)>& accept, const std::wstring& hint, bool enabled) {
+    const float alpha = enabled ? 1.0f : 0.38f;
+    const Rc tr = {r.x + 16, r.y, r.w - 32, r.h};
+    bool focus = enabled && s_focus == id, changed = false;
+    if (focus && in.pressed && !r.in(in.mx, in.my)) focus = false; // a click elsewhere
+    if (enabled && clicked(id, r)) { // the caret goes to the gap nearest the click
+        focus = true;
+        float best = 1e9f;
+        for (size_t i = 0; i <= s.size(); i++) {
+            const float d = std::fabs(tr.x + text_width(s.substr(0, i), F_BODY) - in.mx);
+            if (d < best) { best = d; s_caret = i; }
+        }
+        request_frame();
+    }
+    if (focus) {
+        s_caret = std::min(s_caret, s.size());
+        for (int k : in.typed) {
+            std::wstring t = s;
+            size_t c = s_caret;
+            if (k == TK_DONE) { focus = false; break; }
+            if (k == TK_LEFT || k == TK_RIGHT || k == TK_HOME || k == TK_END) {
+                s_caret = k == TK_HOME ? 0 : k == TK_END ? s.size() : k == TK_LEFT ? (c ? c - 1 : 0) : std::min(c + 1, s.size());
+                continue;
+            }
+            if (k == TK_BACK && c > 0) t.erase(--c, 1);
+            else if (k == TK_DELETE && c < t.size()) t.erase(c, 1);
+            else if (k >= 0x20) t.insert(c++, 1, (wchar_t)k);
+            else continue;
+            if (!accept || accept(t)) { s = t; s_caret = std::min(c, s.size()); changed = true; }
+        }
+        in.typed.clear();
+        if (in.escape) focus = false;
+    }
+    if (focus) { s_focus = id; s_focus_seen = true; }
+    else if (s_focus == id) s_focus = 0;
+    // M3 outlined text field
+    stroke(r, col::alpha(focus ? col::primary : col::outline, alpha), 4, focus ? 2.0f : 1.0f);
+    if (enabled && !focus) state_layer(r, id, col::on_surface, 4);
+    if (s.empty() && !focus) text(hint, tr, F_BODY, col::alpha(col::on_surface_variant, alpha));
+    else text(s, tr, F_BODY, col::alpha(col::on_surface, alpha));
+    if (focus) fill({std::floor(tr.x + std::min(text_width(s.substr(0, s_caret), F_BODY), tr.w)), r.y + r.h / 2 - 11, 2, 22}, col::primary);
     return changed;
 }
 

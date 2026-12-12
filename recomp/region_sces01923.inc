@@ -151,6 +151,17 @@ static Patch k_patches[] = {
     {"GAME", 0x800E328Cu, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
     {"GAME", 0x800E4104u, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
     {"GAME", 0x800E4160u, "14912u", "(g_six ? SIX_UNIT_PLACES * 932u : 14912u)"},
+    // your own BATTLE TOYS presets after BIKES (runtime/battle_toys_game.cpp; without any, each call gives what the
+    // instruction does): BATTLE SELECT's list length (stepping right and left), whether an index is open, the index
+    // kept from the last battle, the name and the icons; then the crate contents the battle loads with
+    {"MNU", 0x800CBFF0u, "< 25)", "< (s32)bt_count(25u))"},
+    {"MNU", 0x800CC040u, "0x19u", "bt_count(0x19u)"},
+    {"MNU", 0x800CC010u, "(u32)mem_read8(c->r[2])", "bt_open(c->r[2])"},
+    {"MNU", 0x800CC07Cu, "(u32)mem_read8(c->r[2])", "bt_open(c->r[2])"},
+    {"MNU", 0x800CB500u, "(u16)c->r[3]", "(u16)bt_clamp(c->r[3])"},
+    {"MNU", 0x800CC6C4u, "mem_read32((c->r[2] + 660u))", "bt_name(c->r[2] + 660u)"},
+    {"MNU", 0x800CC7B8u, "mem_read32(c->r[2])", "bt_icons(c->r[2])"},
+    {"ENG", 0x800832B0u, "mem_read32((c->r[4] + 440u))", "bt_crates(c->r[16], c->r[4] + 440u)"},
     // online: the radar's mark functions (entry hooks below) before they return
     {"ENG", 0x8008B32Cu, nullptr, "online_radar_mark_end();"},
     {"ENG", 0x8008B5F4u, nullptr, "online_radar_mark_end();"},

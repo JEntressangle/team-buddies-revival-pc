@@ -168,6 +168,7 @@ int main(int argc, char** argv) {
     if (cs.find(game_exe()) == std::string::npos)
         fatal("This disc is not Team Buddies (%s, %s).\nPlease select the correct disc image.", game_region(), game_code());
     settings_save(ini); // the disc path is remembered only once it is known to be the game
+    bt_game_init();     // your own BATTLE TOYS presets (battletoys.ini, next to the ini)
     std::vector<u8> exe = cd_read_file(game_exe());
     if (exe.size() < 0x800) fatal("Cannot read %s from the disc", game_exe());
     // the recompiled code must match the executable on the disc

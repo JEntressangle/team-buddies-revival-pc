@@ -5,12 +5,14 @@
 #include "plat.h"
 #include "ui.h"
 #include "settings.h"
+#include "battle_toys.h"
 #include "update.h"
 #include "update_impl.h" // release_notes: the snapshots feed it a release as GitHub sends it
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ctime>
 #include <cwchar>
@@ -67,9 +69,10 @@ static std::wstring s_dir;         // folder of the launcher (and the game)
 static std::string s_ini;          // teambuddies.ini (TB_INI overrides, like the game)
 static std::wstring s_saves;       // savedata/SLUS-00869 (TB_CARD_DIR overrides the savedata root, like the game)
 static std::wstring s_legacy;      // folder of old cardN.mcd images
-static int s_page = 0;             // 0 play, 1 settings, 2 patch notes
+static int s_page = 0;             // 0 play, 1 settings, 2 patch notes, 3 battle toys
 static int s_tab = 0;              // settings: graphics, display, game, controls
 static bool s_game;                // the game is running
+static bool s_bt_loaded;           // Battle Toys: the presets file was read (again whenever the page opens)
 static std::wstring s_snack;       // M3 snackbar message
 static unsigned long long s_snack_until;
 static float s_notes_scroll;
@@ -79,7 +82,12 @@ static int s_update = UPD_IDLE;
 static std::wstring s_update_tag;  // the newer release's version (UPD_AVAILABLE and after)
 static bool s_play_after_choose;   // Play was pressed with no disc: start once one is chosen
 
-struct DiscInfo { int state = 0; std::wstring title, detail, code; } static s_disc; // 0 none, 1 recognised, 2 other game, 3 missing
+struct DiscInfo { // state: 0 none, 1 recognised, 2 other game, 3 missing
+    int state = 0;
+    std::wstring title, detail, code;
+    std::wstring bin;      // the track file (recognised or other game), and its time
+    long long bin_time = 0;
+} static s_disc;
 // the discs the port knows: the boot executable's name in SYSTEM.CNF, the game's code (its save folder), the region.
 // The game itself accepts only the disc it was recompiled from; the launcher names what it sees.
 struct KnownDisc { const char* key; const wchar_t* code; const wchar_t* region; };
@@ -163,6 +171,8 @@ static void check_disc() {
     std::wstring needs;
     for (const KnownDisc& d : k_discs) needs += (needs.empty() ? L"" : L" or ") + std::wstring(d.code);
     s_disc.state = found ? 1 : 2;
+    s_disc.bin = bin;
+    s_disc.bin_time = plat::file_info(bin).mtime;
     s_disc.title = found ? L"Team Buddies (" + std::wstring(found->region) + L")" : L"Not Team Buddies";
     s_disc.detail = found ? file_name(path) + L" · " + found->code : file_name(path) + L" · the port needs " + needs;
     s_disc.code = found ? found->code : L"";
@@ -506,6 +516,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_BIND_DEV = 90, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
+    ID_BT_NEW = 600, ID_BT_FIRST, ID_BT_PICK, ID_BT_DEL, ID_BT_NAME, ID_BT_TOY = 610, // ID_BT_TOY + column * 8 + shape
     ID_DLG = 900, ID_DLG_SKIP, ID_DLG_LATER, ID_DLG_UPDATE, ID_DLG_NOTES, // the update pop-up
 };
 
@@ -576,18 +587,29 @@ static void nav() {
     text(L"TEAM", {28, 34, 200, 32}, F_WORDMARK, col::on_surface);
     text(L"BUDDIES", {28, 62, 200, 32}, F_WORDMARK, col::primary);
     text(L"Native PC port", {29, 98, 200, 18}, F_BODY_SMALL, col::on_surface_variant);
-    struct Item { const wchar_t* label; wchar_t glyph; } items[] = {{L"Play", ic::play}, {L"Settings", ic::settings}, {L"Patch notes", ic::notes}};
+    struct Item { const wchar_t* label; wchar_t glyph; int page; } items[] = {
+        {L"Play", ic::play, 0}, {L"Settings", ic::settings, 1}, {L"Battle Toys", ic::game, 3}, {L"Patch notes", ic::notes, 2}};
+    const int n = (int)(sizeof items / sizeof items[0]);
+    int at = 0;
+    for (int i = 0; i < n; i++)
+        if (items[i].page == s_page) at = i;
     float y = 148;
-    float ind = anim(ID_NAV + 9, (float)s_page, 18); // the active indicator slides between items
+    float ind = anim(ID_NAV + 9, (float)at, 18); // the active indicator slides between items
     fill({16, y + ind * 56, kNavW - 32, 52}, col::secondary_container, 26);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < n; i++) {
         Rc r = {16, y + i * 56, kNavW - 32, 52};
-        bool sel = s_page == i;
+        bool sel = s_page == items[i].page;
         state_layer(r, ID_NAV + i, col::on_surface, 26);
         u32 fg = sel ? col::on_secondary_container : col::on_surface_variant;
         icon(items[i].glyph, {r.x + 16, r.y, 24, r.h}, fg, F_ICON_LARGE);
         text(items[i].label, {r.x + 56, r.y, r.w - 64, r.h}, F_LABEL, sel ? col::on_secondary_container : col::on_surface);
-        if (clicked(ID_NAV + i, r) && s_page != i) { s_page = i; s_notes_scroll = 0; close_popup(); request_frame(); }
+        if (clicked(ID_NAV + i, r) && !sel) {
+            s_page = items[i].page;
+            s_notes_scroll = 0;
+            s_bt_loaded = false; // the presets file is read again: it may have been edited by hand
+            close_popup();
+            request_frame();
+        }
     }
     update_panel();
 }
@@ -1542,6 +1564,213 @@ static void update_dialog() {
     if (chosen >= 0) dlg_choose(chosen);
 }
 
+// ---------------------------------------------------------------- Battle Toys: your own presets (battletoys.ini)
+// The toys, their names, which ones a preset may hold and the letters the menu draws all come from the disc (the
+// USA one, or the European En/Fr/De one). Presets save as they change, next to teambuddies.ini; the game reads them
+// when it starts.
+static bt::Catalogue s_bt_cat;
+static std::wstring s_bt_cat_key, s_bt_cat_error; // the track file (and its time) the catalogue is from; why not
+static std::vector<uint16_t> s_bt_ids[4];         // by toy type, the toys a crate shape of that type may hold
+static std::vector<std::wstring> s_bt_toys[4];    // ... as the menus show them: "Weapon · Uzi 9mm"
+static std::vector<bt::Preset> s_bt;
+static std::vector<std::wstring> s_bt_dropped;    // the file's presets that were left out, and why
+static int s_bt_sel;                              // the preset being edited
+static std::wstring s_bt_name;                    // its name as typed (the preset keeps it without outer spaces)
+static std::wstring s_bt_note;                    // why the name field refused the last key
+static bool s_bt_arm;                             // Delete was pressed once: the next press deletes
+static bool s_shots;                              // drawing the test snapshots: nothing is saved
+
+// the discs the presets know (battle_toys.cpp: k_layouts; the game's patches: region_usa.inc, region_sces01923.inc)
+static bool bt_disc_ok() { return s_disc.state == 1 && (s_disc.code == L"SLUS-00869" || s_disc.code == L"SCES-01923"); }
+static std::string bt_path() { return bt::file_path(s_ini); }
+static std::wstring bt_w(const std::string& latin1) { return plat::from_utf8(bt::latin1_to_utf8(latin1)); }
+static std::string bt_latin1(const std::wstring& s) { // the field holds only characters the menu font has (all Latin-1)
+    std::string o;
+    for (wchar_t ch : s) o += (char)(unsigned char)ch;
+    const size_t a = o.find_first_not_of(' '), b = o.find_last_not_of(' ');
+    return a == std::string::npos ? std::string() : o.substr(a, b - a + 1);
+}
+
+static void bt_select(int i) {
+    s_bt_sel = s_bt.empty() ? 0 : std::clamp(i, 0, (int)s_bt.size() - 1);
+    s_bt_name = s_bt.empty() ? L"" : bt_w(s_bt[s_bt_sel].name);
+    s_bt_note.clear();
+    s_bt_arm = false;
+}
+
+// the catalogue of the disc chosen now (read once per track file), then the presets file
+static void bt_refresh() {
+    const std::wstring key = bt_disc_ok() ? s_disc.bin + L"|" + std::to_wstring(s_disc.bin_time) : L"";
+    if (key != s_bt_cat_key) {
+        s_bt_cat_key = key;
+        s_bt_cat = bt::Catalogue();
+        s_bt_cat_error.clear();
+        for (auto& v : s_bt_ids) v.clear();
+        for (auto& v : s_bt_toys) v.clear();
+        s_bt_loaded = false;
+        if (!key.empty()) {
+            bt::DiscImage img;
+            std::string err;
+            if (!img.open(plat::open_file(s_disc.bin, "rb"), err) ||
+                !bt::load_catalogue([&](int n, std::vector<uint8_t>& out) { return img.entry(n, out); }, s_bt_cat, err))
+                s_bt_cat_error = plat::from_utf8(err);
+            for (uint16_t id : s_bt_cat.menu) {
+                s_bt_ids[s_bt_cat.type[id] & 3].push_back(id);
+                s_bt_toys[s_bt_cat.type[id] & 3].push_back(plat::from_utf8(bt::toy_label(s_bt_cat, id)));
+            }
+        }
+    }
+    if (s_bt_cat.ok && !s_bt_loaded) {
+        const bt::Loaded l = bt::load_file(s_bt_cat, bt_path());
+        s_bt = l.presets;
+        s_bt_dropped.clear();
+        for (const std::string& d : l.dropped) s_bt_dropped.push_back(plat::from_utf8(d));
+        s_bt_loaded = true;
+        bt_select(s_bt_sel);
+    }
+}
+
+static void bt_save() {
+    if (s_shots) return;
+    if (bt::save_file(s_bt_cat, bt_path(), s_bt)) s_bt_dropped.clear(); // the ones left out are gone from the file now
+    else snack(L"Couldn't save battletoys.ini. Is the game folder read-only?");
+}
+
+static void bt_new() {
+    bt::Preset p;
+    for (int n = 1;; n++) { // PRESET 1, PRESET 2... whichever is free
+        p.name = "PRESET " + std::to_string(n);
+        if (std::none_of(s_bt.begin(), s_bt.end(), [&](const bt::Preset& q) { return q.name == p.name; })) break;
+    }
+    memcpy(p.toy, s_bt_cat.world1, sizeof p.toy);
+    s_bt.push_back(p);
+    bt_select((int)s_bt.size() - 1);
+    bt_save();
+}
+
+static void bt_message(float y, wchar_t glyph, const std::wstring& msg) {
+    using namespace ui;
+    const float cx = content_x(), cw = content_w(), h = std::max(56.0f, text_height(msg, F_BODY, cw - 72) + 32);
+    fill({cx, y, cw, h}, col::surface_container, 12);
+    icon(glyph, {cx + 16, y, 24, h}, col::on_surface_variant);
+    text(msg, {cx + 56, y + 16, cw - 72, h - 32}, F_BODY, col::on_surface, A_LEFT, true);
+}
+
+static void page_battle_toys() {
+    using namespace ui;
+    bt_refresh();
+    const float cx = content_x(), cw = content_w();
+    const bool ready = s_bt_cat.ok, warn = bt_disc_ok() && ready && !s_bt_dropped.empty();
+    page_header(L"Battle Toys", warn ? L"" : L"Your own sets of toys for Battle, after Bikes in the game's BATTLE TOYS list (up to 10). "
+                                             L"Changes save on their own. The game picks them up the next time it starts.");
+    if (warn) { // in place of the line above: what the file had that the menu can't show, gone at the next change
+        std::wstring m = L"Left out of battletoys.ini, and gone from it at your next change: ";
+        for (size_t i = 0; i < s_bt_dropped.size(); i++) m += (i ? L"; " : L"") + s_bt_dropped[i];
+        fill({cx, 84, cw, 46}, col::error_container, 8);
+        icon(ic::warning, {cx + 12, 84, 20, 46}, col::on_error_container);
+        text_fit(m + L".", {cx + 42, 88, cw - 54, 38}, F_BODY_SMALL, col::on_error_container);
+    }
+    const float nw = text_width(L"New preset", F_LABEL) + 48;
+    if (button_tonal(ID_BT_NEW, {cx + cw - nw, 40, nw, 40}, L"New preset", 0, ready && (int)s_bt.size() < bt::kMaxPresets)) bt_new();
+    if (!bt_disc_ok()) {
+        bt_message(136, ic::info, s_disc.state == 1 ? L"Your own presets need the USA disc (SLUS-00869) or the European English, French "
+                                                      L"and German one (SCES-01923). With this disc the game keeps its own presets."
+                                                    : L"Choose your Team Buddies disc (USA SLUS-00869, or Europe SCES-01923) first: the "
+                                                      L"toys and their names come from it.");
+        return;
+    }
+    if (!ready) { bt_message(136, ic::warning, L"The toys couldn't be read from the disc: " + s_bt_cat_error + L"."); return; }
+    float y = 136;
+    if (s_bt.empty()) {
+        bt_message(y, ic::info, L"No presets yet. A new one starts with WORLD1's toys: pick a toy for each crate shape, for "
+                                L"crates and super crates, and give it a name for the menu.");
+        const float bw = text_width(L"New preset", F_LABEL) + 48;
+        if (button_filled(ID_BT_FIRST, {cx, y + 100, bw, 40}, L"New preset")) bt_new();
+        return;
+    }
+    bt::Preset& p = s_bt[s_bt_sel];
+    // which preset, how many, Delete
+    std::vector<std::wstring> names;
+    for (const bt::Preset& q : s_bt) names.push_back(bt_w(q.name));
+    int sel = s_bt_sel;
+    if (dropdown(ID_BT_PICK, {cx, y, 300, 48}, names, sel)) bt_select(sel);
+    text(std::to_wstring(s_bt.size()) + L" of " + std::to_wstring(bt::kMaxPresets), {cx + 316, y, 120, 48}, F_BODY_SMALL,
+         col::on_surface_variant);
+    const std::wstring del = s_bt_arm ? L"Delete for good" : L"Delete";
+    const Rc dr = {cx + cw - (text_width(del, F_LABEL) + 48), y + 4, text_width(del, F_LABEL) + 48, 40};
+    if (s_bt_arm && in.pressed && !dr.in(in.mx, in.my)) s_bt_arm = false; // pressed somewhere else
+    if (button_outlined(ID_BT_DEL, dr, del)) {
+        if (!s_bt_arm) s_bt_arm = true;
+        else {
+            const std::wstring gone = bt_w(p.name);
+            s_bt.erase(s_bt.begin() + s_bt_sel);
+            bt_select(s_bt_sel);
+            bt_save();
+            snack(L"Deleted " + gone + L".");
+            request_frame();
+            return;
+        }
+    }
+    y += 62;
+    // the name: what the menu font draws, as much as fits between the menu's arrows
+    const float lw = 150, fx = cx + lw;
+    text(L"Name", {cx, y, lw, 48}, F_TITLE, col::on_surface);
+    auto accept = [&](std::wstring& t) {
+        std::string l1;
+        for (wchar_t& ch : t) {
+            const uint8_t m = bt::name_char(s_bt_cat, (uint32_t)ch);
+            if (!m) { s_bt_note = L"The menu has no \u201C" + std::wstring(1, ch) + L"\u201D."; return false; }
+            ch = (wchar_t)m;
+            l1 += (char)m;
+        }
+        if (bt::name_width(s_bt_cat, l1) > bt::kNameRoom) { s_bt_note = L"That's all the menu line holds."; return false; }
+        s_bt_note.clear();
+        return true;
+    };
+    if (text_field(ID_BT_NAME, {fx, y, 300, 48}, s_bt_name, accept, L"A name for the menu")) {
+        const std::string l1 = bt_latin1(s_bt_name);
+        if (bt::name_ok(s_bt_cat, l1) && l1 != p.name) { p.name = l1; bt_save(); }
+    }
+    if (!text_focused() && s_bt_name != bt_w(p.name)) s_bt_name = bt_w(p.name); // a blank name goes back, so do outer spaces
+    // how much of the menu line the name takes
+    std::string typed;
+    for (wchar_t ch : s_bt_name) typed += (char)(unsigned char)ch;
+    const float room = std::clamp((float)bt::name_width(s_bt_cat, typed) / bt::kNameRoom, 0.0f, 1.0f);
+    const float gx = fx + 316, gw = cx + cw - gx;
+    fill({gx, y + 14, gw, 6}, col::surface_highest, 3);
+    if (room > 0) fill({gx, y + 14, std::max(6.0f, gw * room), 6}, room >= 0.999f ? col::primary : col::tertiary, 3);
+    text(L"Room on the menu line", {gx, y + 24, gw, 18}, F_BODY_SMALL, col::on_surface_variant);
+    const bool blank = bt_latin1(s_bt_name).empty();
+    text(blank ? L"A preset needs a name." : !s_bt_note.empty() ? s_bt_note
+               : L"Capitals (accents too), digits, spaces and ! & ' ( ) , - . / : ; ? \u00B7 lowercase turns into capitals",
+         {fx + 2, y + 50, cw - lw, 20}, F_BODY_SMALL, blank || !s_bt_note.empty() ? col::error : col::on_surface_variant);
+    y += 80;
+    // the toy in each crate shape, menu rows top to bottom, for crates and super crates
+    const float dw = std::floor((cw - lw - 16) / 2), pitch = 48, dh = 40;
+    text(L"Crates", {fx, y, dw, 20}, F_LABEL, col::on_surface_variant);
+    text(L"Super crates", {fx + dw + 16, y, dw, 20}, F_LABEL, col::on_surface_variant);
+    y += 26;
+    // each shape holds what it holds in the game's presets (the battle needs it): weapons, buddies, a vehicle
+    for (int s = 0; s < bt::kShapes; s++) {
+        const float ry = y + s * pitch;
+        if (s == 2) { // where the teams' buddies come from
+            text(plat::from_utf8(bt::k_shape_names[s]), {cx, ry + 1, lw - 12, 20}, F_BODY, col::on_surface);
+            text(L"Each team's buddies", {cx, ry + 21, lw - 12, 18}, F_BODY_SMALL, col::on_surface_variant);
+        } else {
+            text(plat::from_utf8(bt::k_shape_names[s]), {cx, ry, lw - 12, dh}, F_BODY, col::on_surface);
+        }
+        const int t = bt::k_shape_type[s];
+        const std::vector<uint16_t>& ids = s_bt_ids[t];
+        for (int k = 0; k < 2; k++) {
+            int v = (int)(std::find(ids.begin(), ids.end(), p.toy[k][s]) - ids.begin());
+            if (dropdown(ID_BT_TOY + k * 8 + s, {fx + k * (dw + 16), ry, dw, dh}, s_bt_toys[t], v) && v < (int)ids.size()) {
+                p.toy[k][s] = ids[v];
+                bt_save();
+            }
+        }
+    }
+}
+
 static void draw() {
     if (!ui::begin_frame()) return;
     ui::set_modal(s_dlg);
@@ -1549,6 +1778,7 @@ static void draw() {
     nav();
     if (s_page == 0) page_play();
     else if (s_page == 1) page_settings();
+    else if (s_page == 3) page_battle_toys();
     else page_notes();
     footer();
     update_dialog();
@@ -1563,6 +1793,7 @@ static void draw() {
 // ---------------------------------------------------------------- test harness snapshots
 // TB_LAUNCHER_SHOTS=<dir>: render every page/tab (and an open menu) to PNGs, then exit
 void app_shots(const std::wstring& dir) { // dir ends in the separator
+    s_shots = true; // the Battle Toys snapshots edit a preset: not saved
     ui::W = kWinW;
     ui::H = kWinH;
     struct S { int page, tab; const wchar_t* name; } list[] = {
@@ -1728,6 +1959,57 @@ void app_shots(const std::wstring& dir) { // dir ends in the separator
     }, 4);
     ui::close_popup();
     s_bind_dev = 0;
+    // Battle Toys, with the disc and the battletoys.ini of the ini's folder: the page, a menu of toys, the name being
+    // typed (a space, é, ! and _, which the menu has not), presets the file had left out, none, other discs
+    s_page = 3;
+    s_bt_loaded = false;
+    ui::snapshot(dir + L"launcher_battle_toys.png", draw, 2);
+    if (!s_bt.empty()) {
+        step = 0;
+        menu_id = ID_BT_TOY + 8 + 5; // super crates, 8 crates
+        ui::snapshot(dir + L"launcher_battle_toys_menu.png", [] {
+            Rc r = ui::last_rect(menu_id);
+            ui::in.mx = r.x + r.w / 2;
+            ui::in.my = r.y + r.h / 2;
+            ui::in.pressed = ui::in.down = step == 1;
+            ui::in.released = step == 2;
+            step++;
+            draw();
+        }, 4);
+        ui::close_popup();
+        step = 0;
+        ui::snapshot(dir + L"launcher_battle_toys_name.png", [] {
+            Rc r = ui::last_rect(ID_BT_NAME);
+            ui::in.mx = r.r() - 8;
+            ui::in.my = r.y + r.h / 2;
+            ui::in.pressed = ui::in.down = step == 1;
+            ui::in.released = step == 2;
+            if (step == 3) ui::in.typed = {L' ', 0xE9, L'!', L'_'};
+            step++;
+            draw();
+        }, 5);
+        ui::in.typed = {ui::TK_DONE};
+        s_bt_loaded = false;
+        ui::snapshot(dir + L"launcher_battle_toys_reloaded.png", draw, 2);
+    }
+    const std::vector<std::wstring> dropped = s_bt_dropped;
+    s_bt_dropped = {L"Preset 3 (GOLD_RUSH): the menu can't draw its name", L"Preset 5: crates needs 6 toy numbers"};
+    ui::snapshot(dir + L"launcher_battle_toys_dropped.png", draw, 2);
+    const std::vector<bt::Preset> presets = s_bt;
+    s_bt.clear();
+    s_bt_dropped.clear();
+    ui::snapshot(dir + L"launcher_battle_toys_empty.png", draw, 2);
+    s_bt = presets;
+    s_bt_dropped = dropped;
+    const DiscInfo disc = s_disc;
+    s_disc.code = L"SCES-02986"; // the European disc whose presets stay the game's
+    s_disc.title = L"Team Buddies (Europe)";
+    s_disc.detail = L"Team Buddies (Europe) (En,Es,It).cue \u00B7 SCES-02986";
+    ui::snapshot(dir + L"launcher_battle_toys_europe.png", draw, 2);
+    s_disc = DiscInfo();
+    ui::snapshot(dir + L"launcher_battle_toys_nodisc.png", draw, 2);
+    s_disc = disc;
+    s_page = 0;
 }
 
 // ---------------------------------------------------------------- the platform layer's calls
@@ -1793,6 +2075,7 @@ void app_message(int msg, int arg) {
 
 void app_activated() {
     check_disc();
+    if (!ui::text_focused()) s_bt_loaded = false; // battletoys.ini may have been edited by hand meanwhile
     aicache_scan();
     plat::redraw();
 }

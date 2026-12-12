@@ -228,6 +228,17 @@ u32 extra_last_menu();
 void extra_pick(CPU* c);
 void extra_off();
 void extra_label(CPU* c);
+// your own BATTLE TOYS presets, after BIKES (battle_toys_game.cpp: battletoys.ini, read at start; USA build, offline),
+// from the recompiler's patches: the list's length, whether a preset is open, the index kept between menus, a
+// preset's name and icons, and the crate contents a battle starts with. Without presets each returns what the
+// game's own instruction does.
+void bt_game_init();
+u32 bt_count(u32 game);
+u32 bt_open(u32 addr);
+u32 bt_clamp(u32 index);
+u32 bt_name(u32 addr);
+u32 bt_icons(u32 addr);
+u32 bt_crates(u32 bind, u32 addr);
 void bases_online(CPU* c);
 void bases_online_end(CPU* c);
 // online TEAM SELECT (online_menu.cpp), from the recompiler's entry hooks: the stars, and what makes way for six panels

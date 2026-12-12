@@ -317,7 +317,30 @@ static void handle(const SDL_Event& e) {
         ui::in.wheel += e.wheel.y; // as it comes: the system has applied the user's scroll direction already
         s_dirty = true;
         break;
+    case SDL_EVENT_TEXT_INPUT: // what was typed, after the keyboard layout and input method (UTF-8)
+        if (ui::text_focused() && e.text.text) {
+            const unsigned char* t = (const unsigned char*)e.text.text;
+            while (*t) {
+                unsigned cp = *t++;
+                const int more = cp >= 0xF0 ? 3 : cp >= 0xE0 ? 2 : cp >= 0xC0 ? 1 : 0;
+                cp &= more == 3 ? 0x07 : more == 2 ? 0x0F : more == 1 ? 0x1F : 0x7F;
+                for (int i = 0; i < more && (*t & 0xC0) == 0x80; i++) cp = cp << 6 | (*t++ & 0x3F);
+                if (cp >= 0x20 && cp != 0x7F) ui::in.typed.push_back((int)cp);
+            }
+            s_dirty = true;
+        }
+        break;
     case SDL_EVENT_KEY_DOWN:
+        if (ui::text_focused()) { // a text field: its editing keys (the characters come as SDL_EVENT_TEXT_INPUT)
+            const SDL_Keycode k = e.key.key;
+            const int t = k == SDLK_BACKSPACE ? ui::TK_BACK : k == SDLK_DELETE ? ui::TK_DELETE : k == SDLK_LEFT ? ui::TK_LEFT
+                        : k == SDLK_RIGHT ? ui::TK_RIGHT : k == SDLK_HOME ? ui::TK_HOME : k == SDLK_END ? ui::TK_END
+                        : k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_TAB ? ui::TK_DONE : 0;
+            if (t) ui::in.typed.push_back(t);
+            if (k == SDLK_ESCAPE) ui::in.escape = true;
+            s_dirty = true;
+            break;
+        }
         if (!e.key.repeat && app_key_capture(key_by_sdl(e.key.key), e.key.key == SDLK_ESCAPE)) { s_dirty = true; break; }
         if (e.key.key == SDLK_ESCAPE) ui::in.escape = true;
         if ((e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) && !e.key.repeat) app_key_enter();
@@ -457,6 +480,11 @@ int main(int argc, char** argv) {
             s_dirty = false;
             s_last_frame = now;
             app_draw(); // ui::end_frame marks the next frame while something animates
+            // SDL sends typed text only between these (and may show the input method's window)
+            if (ui::text_focused() != SDL_TextInputActive(s_window)) {
+                if (ui::text_focused()) SDL_StartTextInput(s_window);
+                else SDL_StopTextInput(s_window);
+            }
         }
     }
     ui::shutdown(); // the renderer before its window
