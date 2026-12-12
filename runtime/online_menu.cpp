@@ -882,10 +882,12 @@ void act(Action a) { // after the frame's work, the CPU state given back
 
 // ---------------------------------------------------------------- online: the battle first, then the teams
 // In a session the menus are the game's own multiplayer screens, the other way round: from HOME every machine goes
-// to BATTLE SELECT, where player 1 picks the battle (START reads NEXT), then to TEAM SELECT, the waiting room: every
-// player picks a colour and gets ready (X), full strength for all, and player 1 starts. All of it by giving the
-// game's screens other buttons than the players pressed, right before the menus' frame (rt_call to f_MNU_800C35B4),
-// which reads the pads first: what is pressed is the session's shared input, so every machine does the same.
+// to BATTLE SELECT, where player 1 picks the battle (START reads NEXT) and everybody's strength (USA disc: the
+// STRENGTH row, flow_strength), then to TEAM SELECT, the waiting room: every player picks a colour and gets ready
+// (X), every team at that strength (the European discs: full strength for all), and player 1 starts. All of it by
+// giving the game's screens other buttons than the players pressed, right before the menus' frame (rt_call to
+// f_MNU_800C35B4), which reads the pads first: what is pressed is the session's shared input, so every machine does
+// the same.
 const u32 MNU_RUN = ra(0x800CF3BCu);       // 1 = the menus run (0 start, 2 leaving)
 const u32 SETTINGS = ra(0x8004B394u);      // s8 +120.. pad of player 1..4 (8 and up: none); the battle at +76, +100..+108
 const u32 TS_FN = ra(0x800C76A0u);         // TEAM SELECT (1 = open)
@@ -907,16 +909,30 @@ const u32 OPEN_FN = ra(0x800CC3A0u);       // makes the lists of the battles, to
 const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4D378, OPEN_SIG2 = 0x2443B394; // its words at +0, +0x18, +0xA0
 const u32 PROFILES = ra(0x8004AA70u), PROFILE_SIZE = 780; // the 3 players' progress, each starting with 8 bytes of flags
 const int MAX_STRENGTH = 5;
+// BATTLE SELECT's STRENGTH row, under SKINS: one strength (0..5 stars, 0 to start with) for every team of the session,
+// player 1's to set. The game's cursor (0 type, 1 map, 2 limit, 3 SKINS, 4 GHOSTS, 5 the toys) is 6 on it: BATTLE
+// SELECT then lights no row and moves nothing, the flow does. USA disc only: these addresses are the USA build's.
+constexpr bool STRENGTH_ROW = !TB_REGION_PAL;
+const u32 BS_CURSOR = ra(0x800CF390u);     // s16, the row
+const u32 BS_ROW_Y = ra(0x800C1F00u);      // u16 y of rows 0..4's arrows
+const u32 BS_PULSE = ra(0x800CF310u);      // the colour of the light on the row's arrows
+const int ROW_SKINS = 3, ROW_TOYS = 5, ROW_STRENGTH = 6;
+const int SPR_STAR = 276, SPR_NO_STAR = 275; // as TEAM SELECT draws them (f_MNU_800C8B14), 32 apart
+const int SPR_ARROWS = 254, SPR_ARROWS_LIT = 256; // left, then right (+1): the rows' arrows, and their light
+const int BS_TEXT_X = 248, BS_ARROW_X[2] = {136, 328}; // where BATTLE SELECT puts the left column's words and arrows
+const int STRENGTH_TITLE_Y = 192, STARS_Y = 203, STARS_X = 163, STAR_DX = 32; // the place of the game's 5th row (GHOSTS)
+const int STRENGTH_ARROW_DY = 44;     // its arrows below SKINS', level with the stars
+const u32 YELLOW = 0x008080;          // the rows' titles
 const int OVERRIDE_FRAMES = 4;        // the game's pad reads keep the flow's buttons this long without a menu frame
 const int QUIET_FRAMES = 20;          // after a session ended in these screens the game sees no button for this long
 
-const int FLOW_HINT_X = 320, FLOW_HINT_Y = 222; // the line under the battle screen
+const int FLOW_HINT_X = 320, FLOW_HINT_Y = STRENGTH_ROW ? 229 : 222; // the line under the battle screen (below STRENGTH)
 const int FLOW_TEAMS_HINT_Y = 229;                // under the team screen (where its lower stars ended at 227)
 const int FLOW_TAG_DX = 129, FLOW_TAG_DY = -13; // HOST / READY / LEFT, from a team's corner: after its PLAYER n (the pictures
                                                 // are drawn after the frame's list, over anything put on them)
 // 5 or 6 players: the screen's four panels make way (online_ts_hide) for six of the port's, three to a row (a row of
 // two between them), each the screen's panel at three quarters: name, picture, the arrows while the colour can still
-// change, HOST / READY / LEFT under it. No stars online (online_no_stars): everybody plays at full strength.
+// change, HOST / READY / LEFT under it. No stars online (online_no_stars): BATTLE SELECT's STRENGTH row sets them all.
 const u32 TS_NAMES = ra(0x8004AA32u);      // the names of the screen's teams, 13 bytes each
 const int SPR_PICTURE = 47;           // + the colour: a team's picture on the screen, 112 x 72
 const int SPR_LEFT = 254, SPR_RIGHT = 255;
@@ -948,6 +964,7 @@ struct Flow {
     bool bots = false;        // the host's SQUARE in TEAM SELECT (2 or 3 players): computer teams in the empty slots
     u8 cpu = 0;               // the screen's teams the flow makes computer teams (bits): those, and players who left
     int team_was[TS_TEAMS] = {0, -1, -1, -1}; // each team's player as the menus said (a computer team may lose its pad)
+    int strength = 0;         // BATTLE SELECT's STRENGTH row: every team's stars, for the whole session (flow_strength)
 } f;
 
 // Online every battle, toy and option is open, whatever the story: the game makes its lists as if every player had
@@ -1109,6 +1126,54 @@ void flow_ask(CPU* c, int p) { // opens player p's dialog
     g.sound(SND_SELECT);
 }
 
+// BATTLE SELECT's STRENGTH row (STRENGTH_ROW), between SKINS and the toys, on player 1's keys before the game sees
+// them: down from SKINS and up from the toys lead to it (the game would go from one to the other); on it left and
+// right take a star away or add one, down goes on to the toys, and up leaves it from the toys, so the game moves to
+// the row above them itself (SKINS). The keys used here are taken out of k. Every machine does it on the shared pads.
+void flow_strength(CPU* c, Keys& k) {
+    const u16 arrows = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
+    const int row = (s16)r16(BS_CURSOR);
+    int to = -1;
+    bool sound = false;
+    if (row == ROW_STRENGTH) {
+        if (k.edge & PAD_UP) { // the game's own move up from the toys, with its sound: only UP of the arrows
+            w16(BS_CURSOR, ROW_TOYS);
+            k.held &= (u16)~(arrows & ~PAD_UP);
+            k.edge &= (u16)~(arrows & ~PAD_UP);
+            return;
+        }
+        if (k.edge & PAD_DOWN) to = ROW_TOYS;
+        else if (k.edge & (PAD_LEFT | PAD_RIGHT)) {
+            const int s = std::clamp(f.strength + ((k.edge & PAD_LEFT) ? -1 : 1), 0, MAX_STRENGTH);
+            if (s != f.strength) {
+                f.strength = s;
+                sound = true;
+                plog("online menu: strength %d\n", s);
+            }
+        }
+        k.held &= (u16)~arrows;
+        k.edge &= (u16)~arrows;
+    } else if ((row == ROW_SKINS && (k.edge & PAD_DOWN)) || (row == ROW_TOYS && (k.edge & PAD_UP))) {
+        to = ROW_STRENGTH;
+        k.held &= (u16)~arrows;
+        k.edge &= (u16)~arrows;
+    }
+    if (to >= 0) { w16(BS_CURSOR, (u16)to); sound = true; }
+    if (sound) { Game g(c); g.sound(SND_MOVE); }
+}
+
+// BATTLE SELECT's STRENGTH row, drawn as the game draws its rows: the title, the stars, the arrows (lit on it)
+void strength_draw(Game& g) {
+    const bool on = (s16)r16(BS_CURSOR) == ROW_STRENGTH;
+    g.text(FONT8, BS_TEXT_X, STRENGTH_TITLE_Y, "STRENGTH", F_CENTRED, YELLOW);
+    for (int i = 0; i < MAX_STRENGTH; i++) g.sprite(i < f.strength ? SPR_STAR : SPR_NO_STAR, STARS_X + STAR_DX * i, STARS_Y);
+    const int y = r16(BS_ROW_Y + 2 * ROW_SKINS) + STRENGTH_ARROW_DY;
+    for (int i = 0; i < 2; i++) {
+        g.call(FN_SPRITE, (u32)(SPR_ARROWS + i), 1, (u32)BS_ARROW_X[i], (u32)y, WHITE);
+        if (on) g.call(FN_SPRITE, (u32)(SPR_ARROWS_LIT + i), 0, (u32)BS_ARROW_X[i], (u32)y, r32(BS_PULSE));
+    }
+}
+
 void flow_pre(CPU* c) {
     f.nswaps = 0;
     f.draw = DRAW_NONE;
@@ -1182,7 +1247,7 @@ void flow_pre(CPU* c) {
                 continue;
             }
             if (i == 0 && r16(t + 14) != 2) w16(t + 14, 2);
-            w16(t + 18, MAX_STRENGTH);
+            w16(t + 18, (u16)(STRENGTH_ROW ? f.strength : MAX_STRENGTH)); // BATTLE SELECT's STRENGTH row
         }
         for (int i = 0; i < TS_TEAMS; i++) { // a computer team keeps its colour while nobody else has it, else the next
             if (!(cpu >> i & 1)) continue;
@@ -1288,6 +1353,7 @@ void flow_pre(CPU* c) {
         g.call(TS_FN, 1, 0, 0, 0);
         return;
     }
+    if (STRENGTH_ROW) flow_strength(c, in[0]);
     u16 own = (u16)~(PAD_TRIANGLE | PAD_CROSS | PAD_START | PAD_CIRCLE);
     out[0] = Keys{(u16)(in[0].held & own), (u16)(in[0].edge & own)};
     flow_apply(n, out);
@@ -1398,8 +1464,10 @@ void flow_draw(CPU* c) {
     {
         Game g(c);
         if (what == DRAW_NONE) {}
-        else if (what == DRAW_BATTLE)
+        else if (what == DRAW_BATTLE) {
+            if (STRENGTH_ROW) strength_draw(g);
             g.text(FONT8, FLOW_HINT_X, FLOW_HINT_Y, "PLAYER 1 PICKS THE BATTLE", F_CENTRED);
+        }
         else if (g_six) { // five or six: the port's panels
             bool all = true;
             const int n = f.players;
@@ -1488,9 +1556,10 @@ void online_flow_pre(CPU* c) { flow_pre(c); }
 void online_flow_post(CPU*) { flow_post(); }
 void online_flow_reset() { flow_reset(); }
 bool online_flow_idle() { return f.phase == P_NONE; }
-// The recompiler's entry hooks (recomp.cpp) on TEAM SELECT: in a session nobody picks a strength (full for all), so
-// no stars; with 5 or 6 players the screen's panels and arrows (the calls from its team loop and its panel loop, by
-// their return address) are not drawn, flow_draw has all six.
+// The recompiler's entry hooks (recomp.cpp) on TEAM SELECT: in a session nobody picks a strength there (BATTLE
+// SELECT's STRENGTH row sets everybody's; full for all on the European discs), so no stars; with 5 or 6 players
+// the screen's panels and arrows (the calls from its team loop and its panel loop, by their return address) are
+// not drawn, flow_draw has all six.
 bool online_no_stars() { return netplay_active(); }
 bool online_ts_hide(u32 at) { return g_six && ((at >= ra(0x800C7FA4u) && at <= ra(0x800C8660u)) || (at >= ra(0x800C877Cu) && at <= ra(0x800C89D0u))); }
 bool online_flow_at_battle() { return f.phase >= P_BATTLE; }
