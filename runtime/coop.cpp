@@ -16,8 +16,14 @@
 // Without co-op (g_coop off) none of this is called and the game runs as written. Never online (each machine's
 // player is one team there) and never with more than four players (six.cpp moves the players' table).
 //
+// The match's rules go by teams, but where the game takes a player's number for its team's they are set right: the
+// end of a Death Match when no player's team has a unit left (a team left to the computer is not one of them), the
+// end of battle message of each player (coop_results), and the pause a player without a unit can open too.
+//
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
 // and 4 in team 3 here). Only teams of players who keep their own can be joined.
+// TB_COOP_KILL="1:300,2:200": every 300 steps a unit of team 1 dies, every 200 one of team 2 (TB_COOP_KILL_FROM: from
+// that step on); the teams' units and the players' are logged as they change.
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
@@ -100,6 +106,34 @@ int env_teams(int* team) {
     return 1;
 }
 
+// test harness, TB_COOP_KILL="t:n,...": every n steps a unit of team t (1 and up) dies, from step `from` (TB_COOP_KILL_FROM);
+// every change of the teams' units, lost flags and the players' units is logged
+void test_kill() {
+    static const char* e = getenv("TB_COOP_KILL");
+    if (!e || !*e) return;
+    const u32 now = mem_read32(ra(0x800BDF98u));
+    if (now >= (u32)atoi(getenv("TB_COOP_KILL_FROM") ? getenv("TB_COOP_KILL_FROM") : "0")) {
+        static u32 was;
+        if (now != was) {
+            was = now;
+            for (const char* s = e; s && *s; s = strchr(s, ','), s += s ? 1 : 0) {
+                int t = 0, n = 0;
+                if (sscanf(s, "%d:%d", &t, &n) != 2 || t < 1 || t > 8 || n < 1 || now % (u32)n) continue;
+                const u32 team = team_at(t - 1), u = each_unit(team, 0, [](u32 v) { return mem_read16(v + 178) < mem_read16(v + 176); });
+                if (u) { mem_write16(u + 178, mem_read16(u + 176)); plog("coop test: a unit of team %d dies: %08X (step %u)\n", t, u, now); }
+            }
+        }
+    }
+    static char last[256];
+    char s[256];
+    int n = snprintf(s, sizeof s, "teams");
+    for (int t = 0; t < mem_read16(CFG + 4) && t < 8; t++)
+        n += snprintf(s + n, sizeof s - n, " %d:%u%s", t + 1, mem_read32(team_at(t) + 84), mem_read32(team_at(t) + 16) ? "L" : "");
+    n += snprintf(s + n, sizeof s - n, ", players");
+    for (int p = 0; p < s_players; p++) n += snprintf(s + n, sizeof s - n, " %08X", mem_read32(player_at(p)));
+    if (strcmp(s, last)) { strcpy(last, s); plog("coop test: %s (step %u)\n", s, now); }
+}
+
 } // namespace
 
 // ENG 800A1FD4, the match's setup (before anything is built for it): is it a co-op match, and who plays where
@@ -143,11 +177,25 @@ void coop_start(CPU*) {
 // reads its pad), so a co-op player without one asks as soon as its team has a free unit (a buddy just made on the
 // base's pad, or one another player left)
 void coop_frame() {
+    test_kill();
     for (int p = 0; p < s_players; p++) {
         const u32 pl = player_at(p);
         if (mem_read32(pl) || team_players(s_team[p]) < 2 || mem_read32(pl + 20)) continue;
         if (each_unit(team_at(s_team[p]), 0, [&](u32 v) { return !taken(v, p) && !(mem_read32(v + UNIT_BUSY) & BUSY_BITS); }))
             mem_write32(pl + 16, 1);
+    }
+}
+
+// The end of a battle (GAME 800EE6E0) gives each team that lost and each that won its message, YOU LOSE or YOU WIN
+// (ENG 800A3994: player +304 to +313), on the view of the player whose number is the team's (800EEC84, 800EEA7C).
+// After that (call hook at GAME 800EEA30): a co-op player gets the message of the team it played in, not the one of
+// its own number's team, the computer's.
+void coop_results() {
+    for (int p = 0; p < s_players; p++) {
+        const int t = s_team[p];
+        if (t == p) continue;
+        for (u32 o = 304; o < 314; o++) mem_write8(player_at(p) + o, mem_read8(player_at(t) + o));
+        plog("coop: player %d gets the end of battle message of team %d\n", p + 1, t + 1);
     }
 }
 

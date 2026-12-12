@@ -217,6 +217,7 @@ extern bool g_coop;
 void coop_match(CPU* c);
 void coop_start(CPU* c);
 void coop_frame();
+void coop_results();
 bool coop_freed(u32 t);
 bool coop_freed_team(u32 team);
 bool coop_taken(u32 unit, u32 player);

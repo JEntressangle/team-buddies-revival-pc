@@ -188,6 +188,11 @@ static Patch k_patches[] = {
     {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
     // a player's unit died: the next one is one no other player steers (or none)
     {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
+    // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
+    // to the computer is not one of them (v1 = its lost flag: as if lost)
+    {"GAME", 0x800EFE2Cu, nullptr, "if (g_coop && coop_freed(c->r[4])) c->r[3] = 1;"},
+    // START pauses for a player with a unit (v0): a co-op player waiting for a buddy too
+    {"ENG", 0x800A2CE0u, nullptr, "if (g_coop && !c->r[2]) c->r[2] = 1;"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -216,6 +221,8 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x800A5A88u, "six_more_land(c);"},
     // co-op: after the teams' first units, every co-op player asks for a buddy of its team
     {"ENG", 0x800A299Cu, "if (g_coop) coop_start(c);"},
+    // co-op: at the end of a battle, after the winners' YOU WIN (GAME 800EEA7C); the losers' came before
+    {"GAME", 0x800EEA30u, "if (g_coop) coop_results();"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
