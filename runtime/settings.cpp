@@ -120,6 +120,7 @@ void settings_load(const std::string& path) {
     B("analog_stick", s.analog_stick);
     B("skip_intro", s.skip_intro);
     B("fast_loading", s.fast_loading);
+    B("pal_60hz", s.pal_60hz);
     B("check_updates", s.check_updates);
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     B("discord_presence", s.discord);
@@ -237,6 +238,9 @@ bool settings_save(const std::string& path) {
         f << "skip_intro = " << b(s.skip_intro) << "\n";
         f << "; loading screens go by as fast as the PC can run the game (it still reads the whole disc file)\n";
         f << "fast_loading = " << b(s.fast_loading) << "\n";
+        f << "; European disc: the game runs at 60 Hz like the USA version instead of PAL's 50 Hz (about 20% faster);\n";
+        f << "; false = as it shipped in Europe. Online games always run as the disc asks\n";
+        f << "pal_60hz = " << b(s.pal_60hz) << "\n";
         f << "; the launcher looks for a newer release on GitHub when it opens\n";
         f << "check_updates = " << b(s.check_updates) << "\n";
         f << "; a version the launcher's update pop-up was told to skip (a newer one asks again)\n";

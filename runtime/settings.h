@@ -64,6 +64,8 @@ struct Settings {
     bool analog_stick = true;  // the pad is a DualShock in analog mode: the left stick steers in any direction
     bool skip_intro = true;    // press Start through the logo and intro movies at boot
     bool fast_loading = true;  // while the game reads the disc it runs unpaced (the loading screens go by quickly)
+    bool pal_60hz = true;      // a European disc keeps NTSC's 60 Hz timing when it asks for PAL's 50 (gpu.cpp):
+                               // the game at the USA version's speed; offline only
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
