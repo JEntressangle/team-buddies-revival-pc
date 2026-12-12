@@ -218,6 +218,7 @@ void coop_match(CPU* c);
 void coop_start(CPU* c);
 void coop_frame();
 void coop_results();
+void coop_menu_slot(CPU* c); void coop_menu(); int coop_menu_join(int slot); bool coop_menu_legend();
 bool coop_freed(u32 t);
 bool coop_freed_team(u32 team);
 bool coop_taken(u32 unit, u32 player);

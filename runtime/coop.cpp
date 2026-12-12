@@ -8,7 +8,7 @@
 //   - when the teams are made (ENG 8006E230), a team whose player plays elsewhere (freed) gets no player: its units
 //     are the computer's (patches in the level's units, ENG 8006E444, and the battle types that make them, ENG
 //     800779AC);
-//   - after that every co-op player asks for another buddy (player +16, what L2/R2 set); the game's switch (ENG
+//   - after that every co-op player asks for another buddy (player +16, what triangle sets); the game's switch (ENG
 //     8009DEC0) takes for a player without a unit the first free one of its team (coop_free) and checks the team is
 //     the player's (coop_owner), then sets it up as for a switch: camera, steered by the player;
 //   - a switch skips the units the team's other players steer (coop_taken), and when a player's unit dies (ENG
@@ -16,12 +16,19 @@
 // Without co-op (g_coop off) none of this is called and the game runs as written. Never online (each machine's
 // player is one team there) and never with more than four players (six.cpp moves the players' table).
 //
+// The menu: in TEAM SELECT, players 2 to 4 press R1 to join another player's team (no team of their own needed:
+// R1 in an empty or computer slot works, and in their own team it frees it), again for the next player's, and
+// once more for none (circle then takes their own team, as in the game). Their own slot stays free (none, or the
+// computer's as player 1 picks), and the joined team's panel shows +P2 (online_menu.cpp). At the match's setup the co-op players
+// come after the game's players, with their own pad and view; their player numbers' teams, if any, are computer
+// teams, left to the computer as above.
+//
 // The match's rules go by teams, but where the game takes a player's number for its team's they are set right: the
 // end of a Death Match when no player's team has a unit left (a team left to the computer is not one of them), the
 // end of battle message of each player (coop_results), and the pause a player without a unit can open too.
 //
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
-// and 4 in team 3 here). Only teams of players who keep their own can be joined.
+// and 4 in team 3 here). Only teams of players who keep their own can be joined. TB_COOP wins over the menu.
 // TB_COOP_KILL="1:300,2:200": every 300 steps a unit of team 1 dies, every 200 one of team 2 (TB_COOP_KILL_FROM: from
 // that step on); the teams' units and the players' are logged as they change.
 #include "rec.h"
@@ -41,9 +48,14 @@ const u32 PLAYERS = ra(0x800BA764u), PLAYER_SIZE = 316; // +0 the unit steered, 
 const u32 UNIT_TEAM = 792, UNIT_BUSY = 264, BUSY_BITS = 0x300; // a unit busy with something cannot be switched to
 const u32 NONE = 0xFFFF;
 const int MAX = 4;
+const u32 TS_SLOTS = ra(0x800CF320u);  // TEAM SELECT, 24 bytes a slot: +4 its row, +14 0 none, 1 computer, 2 player
+const u32 MNU_STATE = ra(0x800CF3C0u); // the menus' screen: 0 HOME, 1 TEAM SELECT
+const u32 B_R1 = 0x08000000u;   // a pad's button that went down (high half; TEAM SELECT has no use of its own for R1)
 
 int s_team[MAX] = {0, 1, 2, 3}; // each player's team
 int s_players;                  // the match's views (players with a record)
+int s_join[MAX] = {-1, -1, -1, -1}; // TEAM SELECT: slot i's player plays in slot s_join[i]'s team (-1: its own)
+int s_menu_seen;                    // TEAM SELECT ran coop_menu_slot lately: a pad of players 2 to 4 is in
 
 u32 team_at(int t) { return TEAMS + TEAM_SIZE * (u32)t; }
 u32 player_at(int p) { return PLAYERS + PLAYER_SIZE * (u32)p; }
@@ -95,6 +107,35 @@ template <class F> u32 each_unit(u32 team, u32 from, F want) {
     return 0;
 }
 
+int slot_state(int i) { return (s16)mem_read16(TS_SLOTS + 24 * (u32)i + 14); }
+int slot_pad(int i) { return (s8)mem_read8(CFG + 120 + (u32)i); } // the pad of slot i's player (8 and more: none)
+int player_pad(int p) { return (s16)mem_read16(player_at(p) + 14); }
+int player_of_pad(int pad, int n) {
+    for (int p = 0; p < n; p++) if (player_pad(p) == pad) return p;
+    return -1;
+}
+
+// The menu's co-op players at the match's setup: each after the game's players (or where an earlier setup put it,
+// the battle played again), its team the one of the player it joined. Returns the players.
+int menu_teams(int* team, int humans) {
+    for (int p = 0; p < MAX; p++) team[p] = p;
+    int n = humans;
+    for (int i = 1; i < MAX; i++) {
+        const int j = s_join[i], pad = slot_pad(i);
+        if (j < 0 || pad < 0 || pad >= 8) continue;
+        const int to = player_of_pad(slot_pad(j), humans);
+        if (to < 0) continue;
+        int me = player_of_pad(pad, n);
+        if (me < 0) {
+            if (n >= MAX) continue;
+            me = n++;
+            mem_write16(player_at(me) + 14, (u16)pad);
+        }
+        if (me != to) team[me] = to;
+    }
+    return n;
+}
+
 int env_teams(int* team) {
     const char* e = getenv("TB_COOP");
     if (!e || !*e || !strcmp(e, "0")) return 0;
@@ -140,10 +181,20 @@ void test_kill() {
 void coop_match(CPU*) {
     const bool was = g_coop;
     g_coop = false;
-    int team[MAX];
+    int team[MAX] = {0, 1, 2, 3};
     s_players = mem_read16(CFG);
-    const int humans = mem_read16(CFG + 2);
-    if (netplay_active() || g_six || humans < 2 || s_players < humans || s_players > MAX || !env_teams(team)) {
+    int humans = mem_read16(CFG + 2);
+    const bool menu = !env_teams(team);
+    if (menu && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
+        const int n = menu_teams(team, humans);
+        if (n > humans) { // the co-op players' views: the game's split screen for n (+8, views - 1, as the menus set it)
+            if (mem_read32(CFG + 8) == (u32)(humans - 1)) mem_write32(CFG + 8, (u32)(n - 1));
+            mem_write16(CFG, (u16)n);
+            mem_write16(CFG + 2, (u16)n);
+            s_players = humans = n;
+        }
+    }
+    if (netplay_active() || g_six || humans < 2 || s_players < humans || s_players > MAX) {
         if (was) plog("coop: off\n");
         return;
     }
@@ -154,7 +205,8 @@ void coop_match(CPU*) {
         if (t != p) any = true;
         if (t < 0 || t >= humans || team[t] != t) ok = false; // only a team whose player keeps it can be joined
     }
-    if (!any || !ok) { plog("coop: the teams asked for do not work, a team each\n"); return; }
+    if (!any) { if (was) plog("coop: off\n"); return; }
+    if (!ok) { plog("coop: the teams asked for do not work, a team each\n"); return; }
     memcpy(s_team, team, sizeof s_team);
     g_coop = true;
     char s[64];
@@ -232,3 +284,45 @@ u32 coop_next(u32 dying, u32 next, u32 player) {
     plog("coop: player %d's unit %08X is gone: %s %08X\n", p + 1, dying, u ? "next" : "none free", u);
     return u;
 }
+
+// TEAM SELECT (MNU 800C76A0), slot i of players 2 to 4 with a pad (the slot's pad is known whatever its state),
+// before the game reads its buttons (s2): R1 joins the first other player's team, from an empty or computer slot
+// as from the player's own team (which is freed); in a joined team, the next one's; after the last, none. A co-op
+// player who takes its own team (circle) or whose joined team was left is out.
+void coop_menu_slot(CPU* c) {
+    const int i = (int)c->r[5];
+    if (netplay_active() || g_six || i < 1 || i >= MAX) return;
+    s_menu_seen = 2;
+    const u32 slot = TS_SLOTS + 24 * (u32)i;
+    const int state = slot_state(i);
+    if (s_join[i] >= 0 && (state == 2 || slot_state(s_join[i]) != 2)) s_join[i] = -1;
+    if (!(c->r[18] & B_R1)) return;
+    int to = -1;
+    for (int j = s_join[i] + 1; j < MAX && to < 0; j++)
+        if (j != i && slot_state(j) == 2) to = j;
+    if (to >= 0) {
+        if (state == 2) { // its own team is free now
+            mem_write16(slot + 14, 0);
+            mem_write16(slot + 4, 1);
+            c->r[3] = 0;
+        }
+        s_join[i] = to;
+        plog("coop: TEAM SELECT, player %d joins player %d's team\n", i + 1, to + 1);
+    } else if (s_join[i] >= 0) {
+        s_join[i] = -1;
+        plog("coop: TEAM SELECT, player %d leaves the co-op\n", i + 1);
+    }
+}
+
+// the menus' frame: HOME forgets the co-op players
+void coop_menu() {
+    if (mem_read32(MNU_STATE) == 0) for (int& j : s_join) j = -1;
+    if (s_menu_seen > 0) s_menu_seen--;
+}
+
+// TEAM SELECT can take a co-op player now (a build with the menu's patch, offline, a pad of players 2 to 4 in): the
+// screen shows what R1 does (online_menu.cpp)
+bool coop_menu_legend() { return s_menu_seen > 0 && !netplay_active() && !g_six; }
+
+// the team slot i's player joined in TEAM SELECT (-1: its own)
+int coop_menu_join(int i) { return i >= 0 && i < MAX && !netplay_active() ? s_join[i] : -1; }

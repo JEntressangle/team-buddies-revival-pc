@@ -181,13 +181,15 @@ static Patch k_patches[] = {
     {"ENG", 0x8006E5D4u, nullptr, "if (g_coop && coop_freed(c->r[20])) c->r[2] = 0;"},
     {"ENG", 0x8006E764u, nullptr, "if (g_coop && coop_freed(c->r[20])) c->r[2] = 0;"},
     {"ENG", 0x80077B44u, nullptr, "if (g_coop && coop_freed_team(c->r[18])) c->r[21] = c->r[16] = 0;"},
-    // the switch (L2/R2): past the units the team's other players steer; a player without a unit gets a free one of
+    // the switch (triangle): past the units the team's other players steer; a player without a unit gets a free one of
     // its team in this match, which is its team (+52)
     {"ENG", 0x8009DF50u, nullptr, "if (g_coop && coop_taken(c->r[16], c->r[18])) c->r[2] = 0x300u;"},
     {"ENG", 0x8009DF98u, nullptr, "if (g_coop) c->r[16] = coop_free(c->r[18], c->r[16]);"},
     {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
     // a player's unit died: the next one is one no other player steers (or none)
     {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
+    // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
+    {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
     // to the computer is not one of them (v1 = its lost flag: as if lost)
     {"GAME", 0x800EFE2Cu, nullptr, "if (g_coop && coop_freed(c->r[4])) c->r[3] = 1;"},

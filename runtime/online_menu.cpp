@@ -1453,19 +1453,77 @@ void party_dialog(Game& g, int p) {
     draw_last(lo, prim_next()); // the words and buttons over the box
 }
 
+// TEAM SELECT offline, in the left column between CONTINUE and the game's SELECT: R1's key and COOP under it (the
+// font has no hyphen), as the game lays out its own. The game has no R1 button in its menus' sprites (nor the glyph
+// atlas a key for it), so the key is drawn: a grey cap with the button's name for the device in use, the key the
+// ini gives R1 on the keyboard. Its letters first, then the cap at their depth in the ordering table,
+// as the newest there: drawn before them, so under them.
+const int LEGEND_X = 80, LEGEND_Y = 111;   // the centre of the cap and the top of the cap
+void coop_legend(Prims& p, Game& g) {
+    const Font f8 = font(FONT8);
+    std::string cap = "R1";
+    if (g_input_device == DEV_XBOX) cap = "RB";
+    else if (g_input_device == DEV_KEYBOARD) {
+        const int* k = g_settings.bind.key[BA_R1];
+        const int key = k[0] >= 0 ? k[0] : k[1];
+        if (key >= 0 && key < KEY_COUNT) cap = key_info(key).cap;
+    }
+    cap = printable(f8, cap);
+    const int w = text_width(f8, cap, 1) + 12, h = 14, x = LEGEND_X - w / 2, y = LEGEND_Y;
+    const u32 lo = prim_next();
+    g.text(FONT8, LEGEND_X, y + 3, cap.c_str(), F_CENTRED, rgb(40, 40, 40));
+    const u32 hi = prim_next();
+    u32 depth = 0;
+    for (u32 d = 0; d < OT_LEN; d++) {
+        const u32 t = r32(OT + 8 * d + 4) & 0x1FFFFF;
+        if (t >= lo && t < hi) { depth = d; break; }
+    }
+    p.flush_over(0);   // what is in the list already (+P2's bars) where it goes
+    p.tile(x + 1, y, w - 2, h, rgb(72, 72, 72));      // the cap: a dark rim, a light top edge, the face
+    p.tile(x, y + 1, w, h - 2, rgb(72, 72, 72));
+    p.tile(x + 1, y + 1, w - 2, h - 3, rgb(240, 240, 240));
+    p.tile(x + 2, y + 2, w - 4, h - 5, rgb(196, 196, 196));
+    p.flush(depth);
+    g.text(FONT8, LEGEND_X, y + h + 4, "COOP", F_CENTRED);
+}
+
 // DrawOTag of a frame of the two screens: who is ready, and what to do
 void flow_draw(CPU* c) {
     const int what = f.draw;
     f.draw = DRAW_NONE;
     bool asks = false;
     for (int i = 0; i < f.players && i < FLOW_MAX; i++) asks |= f.ask[i];
-    if (what == DRAW_NONE && !asks) return;
+    bool coop = false, legend = false; // offline TEAM SELECT: the players who joined another team (coop.cpp), and
+                                       // R1's legend while a co-op player can join
+    if (!netplay_active() && r32(MNU_RUN) == 1 && r32(MNU_STATE) == 1) {
+        for (int i = 1; i < TS_TEAMS; i++) coop |= coop_menu_join(i) >= 0;
+        legend = coop_menu_legend();
+    }
+    if (what == DRAW_NONE && !asks && !coop && !legend) return;
     Prims p;
     if (!p.begin()) return;
     const u32 env = p.rec + 56;
     if ((r32(c->r[5]) & 0xFFFFFF) != (env & 0xFFFFFF)) return;
     {
         Game g(c);
+        if (coop) { // +P2 (+P3 ...) on the panel of the team they joined, where online shows HOST / READY; the font
+                    // has no +: two bars of the text's colour (orange text, as the game shades it)
+            const Font f8 = font(FONT8);
+            for (int j = 0; j < TS_TEAMS; j++) {
+                const u32 t = TS_SLOTS + 24 * j;
+                int x = (s16)r16(t) + FLOW_TAG_DX;
+                const int y = (s16)r16(t + 2) + FLOW_TAG_DY;
+                for (int i = 1; i < TS_TEAMS; i++) {
+                    if (coop_menu_join(i) != j) continue;
+                    const std::string n = "P" + std::to_string(i + 1);
+                    p.tile(x, y + 3, 6, 2, rgb(255, 223, 48));
+                    p.tile(x + 2, y + 1, 2, 6, rgb(255, 223, 48));
+                    g.text(FONT8, x + 8, y, n.c_str(), 0, rgb(224, 112, 24));
+                    x += 8 + text_width(f8, n, 2) + 6;
+                }
+            }
+        }
+        if (legend) coop_legend(p, g);
         if (what == DRAW_NONE) {}
         else if (what == DRAW_BATTLE) {
             if (STRENGTH_ROW) strength_draw(g);
