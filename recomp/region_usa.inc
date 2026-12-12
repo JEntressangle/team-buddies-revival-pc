@@ -188,6 +188,12 @@ static Patch k_patches[] = {
     {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
     // a player's unit died: the next one is one no other player steers (or none)
     {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
+    // the teams' first units (ENG 8006E230): with one human player a story mission makes all the level says (how many
+    // at 8006E3B0, then in ENG 8006E444 each one's type at 8006E494, its weapon and what it carries at 8006E7CC: the
+    // commando, the bus, the generals, the boss), with more one plain buddy a team; a co-op mission is one player's
+    {"ENG", 0x8006E3B0u, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    {"ENG", 0x8006E494u, nullptr, "if (coop_story()) c->r[2] = 1;"},
+    {"ENG", 0x8006E7CCu, nullptr, "if (coop_story()) c->r[3] = 1;"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left

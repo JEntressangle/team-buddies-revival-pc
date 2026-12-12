@@ -341,6 +341,9 @@ void coop_results() {
     }
 }
 
+// a co-op mission of the story: its first units are made as for one player (region_usa.inc, ENG 8006E230)
+bool coop_story() { return g_coop && story(); }
+
 // team t (index) or team (address) has no player of its own in this match
 bool coop_freed(u32 t) { return freed((int)t); }
 bool coop_freed_team(u32 team) { return freed(team_index(team)); }
