@@ -225,6 +225,8 @@ BUILDS = {
             ("ENG", 0x800A3480): 0x800A57D8,   # SCES-02986's 800A59B8 - 0x1E0
             ("ENG", 0x800A5A90): 0x800A7DA4,   # SCES-02986's 800A7F84 - 0x1E0
             ("ENG", 0x800A2CBC): 0x800A5070,   # SCES-02986's 800A5250 - 0x1E0
+            # co-op: lw v0, 0(s0), a player's unit, in the pause's loop over the players (same function as above)
+            ("ENG", 0x800A2CE0): 0x800A5094,
         },
         "data_overrides": {
             0x801FFFFC: 0x801FFFFC,            # the top of RAM (the stack)

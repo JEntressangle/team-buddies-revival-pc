@@ -1,5 +1,6 @@
 // coop.cpp - co-op: two or more players in one team, sharing its buddies, each with their own view (the game's split
-// screen). Offline MULTIPLAYER, USA build (the patches are in recomp/region_usa.inc only).
+// screen). Offline MULTIPLAYER, the USA build and the European En/Fr/De one (the patches are in recomp/region_usa.inc
+// and region_sces01923.inc; SCES-02986's table predates them, so co-op never turns on there).
 //
 // The game ties player n to team n everywhere a match is set up: team n +52 holds n, the team's first unit becomes
 // player n's (+0 the unit it steers; unit +612 the player, +768 1 steered by a player, 2 by the computer, team +28
