@@ -86,6 +86,24 @@ F7 texture filtering, F8 true color, F9 online play, F10 frame rate (original / 
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 
+## Co-op (offline Multiplayer)
+
+Two to four players on one PC can play in the same team, each with their own view of the split screen.
+
+- In *Team Select*, a player (2 to 4) presses R1 to join another player's team, without taking a team of their own
+  first: *+P2* (or P3, P4) shows on that team's panel, and the left column shows R1's key over *COOP* while a second
+  controller is in. R1 again moves to the next player's team, and after the last one the player is in no team
+  again; Circle then takes their own team, as usual.
+- The player's own slot stays free: player 1 can leave it empty or make it a computer team, so two players in
+  co-op can face three computer teams.
+- The players share their team's buddies, never the same one: Triangle (change buddy) skips the ones a teammate
+  steers. When your buddy dies you take a free one of the team; with none free you wait until your teammate makes
+  a new buddy on the base's pad, and you take it as soon as it appears.
+- The team loses when it has no buddy left, as in the game; every player of the team gets the same YOU WIN or
+  YOU LOSE. A player waiting for a buddy can still pause with Start.
+- The USA disc and the European English, French and German one (SCES-01923), offline only: online, each
+  machine's player has a team of their own.
+
 ## Online play (2-6 players)
 
 Online play is still experimental: if a match stops with a connection problem or "the games diverged", please
