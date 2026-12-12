@@ -151,6 +151,9 @@ static Patch k_patches[] = {
     {"GAME", 0x800E0FA8u, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
     {"GAME", 0x800E1E20u, "0xFu", "(g_six ? SIX_UNIT_PLACES - 1u : 0xFu)"},
     {"GAME", 0x800E1E7Cu, "14912u", "(g_six ? SIX_UNIT_PLACES * 932u : 14912u)"},
+    // a hit on a unit: its team's strength divides the damage (by strength + 1), a u16 at 8004B394 + 50 for each of
+    // four teams; teams 5 and 6 get team 1's (six_strength)
+    {"ENG", 0x80059084u, "mem_read16((c->r[3] + 50u))", "six_strength(c->r[3] + 50u)"},
     // your own BATTLE TOYS presets after BIKES (runtime/battle_toys_game.cpp; without any, each call gives what the
     // instruction does): BATTLE SELECT's list length (stepping right and left), whether an index is open, the index
     // kept from the last battle, the name and the icons; then the crate contents the battle loads with

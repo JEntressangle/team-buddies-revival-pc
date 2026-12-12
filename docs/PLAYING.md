@@ -130,8 +130,12 @@ seconds.
 - *Battle Select* opens by itself. Player 1 picks the battle type, map, limit and toys while the others watch,
   then presses *NEXT*. Every map, battle type, toy and option is open online, whatever your story progress (your
   save is not changed).
-- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars: every team
-  plays at full strength. When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
+- *STRENGTH*, the row under *SKINS*, sets one strength for every team, 0 to 5 stars (0 at the start of a session,
+  then kept between battles). Each star makes the units tougher: a hit does its damage divided by stars + 1.
+  The USA disc and the European English, French and German one (SCES-01923); on the other European disc
+  (SCES-02986) every team plays at full strength.
+- *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars here (see
+  *STRENGTH* above). When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
   With 2 or 3 players, player 1's Square fills the empty slots with computer teams (or empties them again).
   A player who leaves turns into a computer team from the next battle.
 - Triangle in Battle Select or Team Select opens the party menu: *LEAVE* takes you back to the online menu while
