@@ -11,6 +11,9 @@
   German one (SCES-01923); a set made with one works with the other.
 - **Unlock everything**: a new switch on the launcher's Game tab puts every battle, Battle Toys set and option in
   Multiplayer's Battle menu, whatever your story has opened, like online. Your save doesn't change.
+- **Infinite battles**: Battle Limit in the Battle menu now offers Infinite, the game's hidden setting, after Long
+  (or after the Points ones): no time limit and no score limit. It is kept for the next battle like the others.
+  The USA disc and the European English, French and German one (SCES-01923).
 
 ## 0.11.0 - 2026-12-08
 

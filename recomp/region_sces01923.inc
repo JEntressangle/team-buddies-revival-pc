@@ -162,6 +162,14 @@ static Patch k_patches[] = {
     {"MNU", 0x800CC6C4u, "mem_read32((c->r[2] + 660u))", "bt_name(c->r[2] + 660u)"},
     {"MNU", 0x800CC7B8u, "mem_read32(c->r[2])", "bt_icons(c->r[2])"},
     {"ENG", 0x800832B0u, "mem_read32((c->r[4] + 440u))", "bt_crates(c->r[16], c->r[4] + 440u)"},
+    // BATTLE SELECT's BATTLE LIMIT (s16 at 800CF394): 0 is INFINITE (the text before SHORT; START gives the battle no
+    // time and no score limit), but the game steps through 1..3 (Death Match) or 1..6 only. INFINITE comes after the
+    // last one: right past it gives 0, not 1 (and from 0, right gives 1 as it is); left keeps 0 from 1 and goes to the
+    // last one from 0 (the bgtz after this sll then tests the new value + 1). As BATTLE SELECT opens, a kept 0 is
+    // INFINITE when a battle was kept (SETTINGS + 108, s0 = SETTINGS), else SHORT as before (both are 0 at start)
+    {"MNU", 0x800CBDCCu, "0x1u", "0x0u"},
+    {"MNU", 0x800CBE14u, "c->r[3] << 16", "(c->r[3] + 1u) << 16"},
+    {"MNU", 0x800CB564u, "(u16)c->r[17]", "(u16)(mem_read32(c->r[16] + 108u) ? 0u : c->r[17])"},
     // online: the radar's mark functions (entry hooks below) before they return
     {"ENG", 0x8008B32Cu, nullptr, "online_radar_mark_end();"},
     {"ENG", 0x8008B5F4u, nullptr, "online_radar_mark_end();"},
