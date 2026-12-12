@@ -176,6 +176,18 @@ static Patch k_patches[] = {
     // online: the radar's mark functions (entry hooks below) before they return
     {"ENG", 0x80088F6Cu, nullptr, "online_radar_mark_end();"},
     {"ENG", 0x80089234u, nullptr, "online_radar_mark_end();"},
+    // co-op (runtime/coop.cpp): a team whose player plays in another team gets no player when its units are made
+    // (the level's units: s4 below the views, s4 below the players; the battle types' units: s5 human, s0 a player's)
+    {"ENG", 0x8006E5D4u, nullptr, "if (g_coop && coop_freed(c->r[20])) c->r[2] = 0;"},
+    {"ENG", 0x8006E764u, nullptr, "if (g_coop && coop_freed(c->r[20])) c->r[2] = 0;"},
+    {"ENG", 0x80077B44u, nullptr, "if (g_coop && coop_freed_team(c->r[18])) c->r[21] = c->r[16] = 0;"},
+    // the switch (L2/R2): past the units the team's other players steer; a player without a unit gets a free one of
+    // its team in this match, which is its team (+52)
+    {"ENG", 0x8009DF50u, nullptr, "if (g_coop && coop_taken(c->r[16], c->r[18])) c->r[2] = 0x300u;"},
+    {"ENG", 0x8009DF98u, nullptr, "if (g_coop) c->r[16] = coop_free(c->r[18], c->r[16]);"},
+    {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
+    // a player's unit died: the next one is one no other player steers (or none)
+    {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
 };
 // code run at a function's entry, and after the call (jal) at an address
 static Hook k_entry_hooks[] = {
@@ -183,6 +195,8 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8006E230u, "if (g_six) six_before_spawn(c);"},
     {"ENG", 0x80078D0Cu, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A1FD4u, "if (g_six) six_humans(c);"},
+    {"ENG", 0x800A1FD4u, "coop_match(c);"},   // co-op (runtime/coop.cpp): who plays in which team
+    {"ENG", 0x8009DEC0u, "if (g_coop) coop_frame();"}, // co-op: a player without a unit takes a free one
     {"ENG", 0x800A2758u, "if (g_six) six_pad_index(c);"},
     {"GAME", 0x800E118Cu, "if (g_six) six_unit();"},
     {"GAME", 0x800EE51Cu, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
@@ -200,6 +214,8 @@ static Hook k_call_hooks[] = {
     // more land (six.cpp, Chocks Wahay! only, g_six or a hidden run's TB_MORE_LAND=1): after the zone map, the cliffs at
     // the map's edge become ground; the heights' bounds and the light are worked out again
     {"ENG", 0x800A5A88u, "six_more_land(c);"},
+    // co-op: after the teams' first units, every co-op player asks for a buddy of its team
+    {"ENG", 0x800A299Cu, "if (g_coop) coop_start(c);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
