@@ -94,7 +94,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 16: the match server as input referee (ref_sync)
 // 17: Battle Hill's map variant redrawn, and with 3 or 4 players too (six.cpp: variant)
 // 18: computer teams online: the host's SQUARE in TEAM SELECT, and a player who left (online_menu.cpp: Flow::cpu)
-const u16 PROTO = 19; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 20; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -107,6 +107,7 @@ const u16 PROTO = 19; // 4: the frames of a load take no input (netplay_sync);
                       // 15: a 48th map, Death Match with 2-6 players (cdrom.cpp: map48.inc, BATTLE SELECT file 47;
                       //     six.cpp MAPS: its bases 5 and 6)
                       // 19: the host's BATTLE TOYS presets for everyone (Welcome: toys, Ready: toys, Start: toys)
+                      // 20: BATTLE LIMIT's INFINITE in BATTLE SELECT (region_usa.inc)
 const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
