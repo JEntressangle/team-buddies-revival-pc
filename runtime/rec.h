@@ -194,6 +194,7 @@ u32 six_kills(CPU* c);
 void six_kill_reset();
 void six_awards(u32 n);
 u32 six_options(u32 player);
+u32 six_strength(u32 addr);
 void six_options_init();
 void six_camera_all(u32 mode);
 void six_motors_off();

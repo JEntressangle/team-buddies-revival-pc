@@ -910,7 +910,8 @@ const u32 OPEN_SIG0 = 0x27BDFFC0, OPEN_SIG1 = 0x26E4D378, OPEN_SIG2 = 0x2443B394
 const u32 PROFILES = ra(0x8004AA70u), PROFILE_SIZE = 780; // the 3 players' progress, each starting with 8 bytes of flags
 const int MAX_STRENGTH = 5;
 // BATTLE SELECT's STRENGTH row, under SKINS: one strength (0..5 stars, 0 to start with) for every team of the session,
-// player 1's to set. The game's cursor (0 type, 1 map, 2 limit, 3 SKINS, 4 GHOSTS, 5 the toys) is 6 on it: BATTLE
+// player 1's to set (TEAM SELECT gives it to the four teams the game has room for; teams 5 and 6 get team 1's in the
+// battle: six_strength). The game's cursor (0 type, 1 map, 2 limit, 3 SKINS, 4 GHOSTS, 5 the toys) is 6 on it: BATTLE
 // SELECT then lights no row and moves nothing, the flow does. USA disc only: these addresses are the USA build's.
 constexpr bool STRENGTH_ROW = !TB_REGION_PAL;
 const u32 BS_CURSOR = ra(0x800CF390u);     // s16, the row

@@ -1074,6 +1074,10 @@ void six_awards(u32 n) {
 // The options have room for four players. Rows 5 and 6 at the same offsets in the copy at OPTIONS6 do not overlap;
 // this is what to add to the address of a row.
 u32 six_options(u32 player) { return player - 4 < 2 ? OPTIONS6 - OPTIONS : 0; }
+// ENG 80059084 (USA), a hit on a unit: its team's strength divides the damage (by strength + 1; whole at 0). The
+// strengths have room for four teams, a u16 each at CFG + 50 (TEAM SELECT's stars; online, BATTLE SELECT's STRENGTH
+// row gives every team the same). Teams 5 and up would read past them, so they get team 1's.
+u32 six_strength(u32 addr) { return g_six && addr - (CFG + 50) >= 8 ? mem_read16(CFG + 50) : mem_read16(addr); }
 // SYS 800427C8, where the game sets its four up: standard buttons, no vibration, the cameras as it has them
 void six_options_init() {
     for (u32 p = 4; p < 6; p++) {
