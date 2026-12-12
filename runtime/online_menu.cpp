@@ -882,9 +882,9 @@ void act(Action a) { // after the frame's work, the CPU state given back
 
 // ---------------------------------------------------------------- online: the battle first, then the teams
 // In a session the menus are the game's own multiplayer screens, the other way round: from HOME every machine goes
-// to BATTLE SELECT, where player 1 picks the battle (START reads NEXT) and everybody's strength (USA disc: the
-// STRENGTH row, flow_strength), then to TEAM SELECT, the waiting room: every player picks a colour and gets ready
-// (X), every team at that strength (the European discs: full strength for all), and player 1 starts. All of it by
+// to BATTLE SELECT, where player 1 picks the battle (START reads NEXT) and everybody's strength (the STRENGTH
+// row, flow_strength; not on SCES-02986), then to TEAM SELECT, the waiting room: every player picks a colour and gets
+// ready (X), every team at that strength (SCES-02986: full strength for all), and player 1 starts. All of it by
 // giving the game's screens other buttons than the players pressed, right before the menus' frame (rt_call to
 // f_MNU_800C35B4), which reads the pads first: what is pressed is the session's shared input, so every machine does
 // the same.
@@ -912,8 +912,10 @@ const int MAX_STRENGTH = 5;
 // BATTLE SELECT's STRENGTH row, under SKINS: one strength (0..5 stars, 0 to start with) for every team of the session,
 // player 1's to set (TEAM SELECT gives it to the four teams the game has room for; teams 5 and 6 get team 1's in the
 // battle: six_strength). The game's cursor (0 type, 1 map, 2 limit, 3 SKINS, 4 GHOSTS, 5 the toys) is 6 on it: BATTLE
-// SELECT then lights no row and moves nothing, the flow does. USA disc only: these addresses are the USA build's.
-constexpr bool STRENGTH_ROW = !TB_REGION_PAL;
+// SELECT then lights no row and moves nothing, the flow does. On the builds whose table has the row's three addresses
+// (the USA disc and SCES-01923; SCES-02986's table predates it: ra() would give the USA build's there).
+constexpr bool STRENGTH_ROW = !TB_REGION_PAL || (ra(0x800CF390u) != 0x800CF390u && ra(0x800C1F00u) != 0x800C1F00u &&
+                                                 ra(0x800CF310u) != 0x800CF310u);
 const u32 BS_CURSOR = ra(0x800CF390u);     // s16, the row
 const u32 BS_ROW_Y = ra(0x800C1F00u);      // u16 y of rows 0..4's arrows
 const u32 BS_PULSE = ra(0x800CF310u);      // the colour of the light on the row's arrows
@@ -1558,7 +1560,7 @@ void online_flow_post(CPU*) { flow_post(); }
 void online_flow_reset() { flow_reset(); }
 bool online_flow_idle() { return f.phase == P_NONE; }
 // The recompiler's entry hooks (recomp.cpp) on TEAM SELECT: in a session nobody picks a strength there (BATTLE
-// SELECT's STRENGTH row sets everybody's; full for all on the European discs), so no stars; with 5 or 6 players
+// SELECT's STRENGTH row sets everybody's; full for all on SCES-02986), so no stars; with 5 or 6 players
 // the screen's panels and arrows (the calls from its team loop and its panel loop, by their return address) are
 // not drawn, flow_draw has all six.
 bool online_no_stars() { return netplay_active(); }

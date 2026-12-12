@@ -132,7 +132,8 @@ seconds.
   save is not changed).
 - *STRENGTH*, the row under *SKINS*, sets one strength for every team, 0 to 5 stars (0 at the start of a session,
   then kept between battles). Each star makes the units tougher: a hit does its damage divided by stars + 1.
-  USA disc only; on the European discs every team plays at full strength.
+  The USA disc and the European English, French and German one (SCES-01923); on the other European disc
+  (SCES-02986) every team plays at full strength.
 - *Team Select*: everyone picks a colour (left/right) and presses *READY*. There are no strength stars here (see
   *STRENGTH* above). When everyone is ready, player 1 presses *START*; *BACK* returns to Battle Select.
   With 2 or 3 players, player 1's Square fills the empty slots with computer teams (or empties them again).

@@ -15,7 +15,8 @@
   (or after the Points ones): no time limit and no score limit. It is kept for the next battle like the others.
   The USA disc and the European English, French and German one (SCES-01923).
 - **Online strength**: a STRENGTH row under SKINS in Battle Select, set by player 1, gives every team the same
-  strength, 0 to 5 stars (0 to start with), with 5 or 6 players too. Online used to force full strength. USA disc.
+  strength, 0 to 5 stars (0 to start with), with 5 or 6 players too. Online used to force full strength. The USA disc and the European
+  English, French and German one (SCES-01923).
 
 ## 0.11.0 - 2026-12-08
 
