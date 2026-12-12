@@ -952,7 +952,9 @@ struct Flow {
 
 // Online every battle, toy and option is open, whatever the story: the game makes its lists as if every player had
 // finished it (all progress flags set for the call, then back as they were, so no save changes). all = false: the
-// lists as the story has them again. The progress words the call changes on the way are put back too.
+// lists as the story has them again. The progress words the call changes on the way are put back too. The lists
+// themselves are in the MNU overlay (800CD378..), not in the profiles the memory card keeps. Offline the launcher's
+// Unlock everything (unlock_all) opens them the same way in MULTIPLAYER's BATTLE SELECT (flow_offline).
 void flow_open(CPU* c, bool all) {
     if (r32(OPEN_FN) != OPEN_SIG0 || r32(OPEN_FN + 0x18) != OPEN_SIG1 || r32(OPEN_FN + 0xA0) != OPEN_SIG2) {
         if (all) log_once("onlmenu_open", "online menu: the battle lists are not where they should be\n");
@@ -980,7 +982,16 @@ void flow_off(CPU* c) {
     if (f.phase != P_NONE && !netplay_active()) f.quiet = QUIET_FRAMES;
     memset(f.ask, 0, sizeof f.ask);
     f.phase = P_NONE; f.tracking = false; g_pad_override.frames = 0;
-    if (f.opened && !netplay_active() && !netplay_ghosts()) flow_open(c, false); // they stay open into the battle
+    // they stay open into the battle (and for good with unlock_all)
+    if (f.opened && !netplay_active() && !netplay_ghosts() && !g_settings.unlock_all) flow_open(c, false);
+}
+
+// Offline with unlock_all: BATTLE SELECT (MULTIPLAYER, MNU running) gets every battle, toy and option as online,
+// every frame, as the game may make its lists again. Nothing else of the session's flow: the players' own buttons.
+void flow_offline(CPU* c) {
+    if (!g_settings.unlock_all || netplay_active()) return;
+    if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1 || r32(MNU_STATE) != 2) return;
+    flow_open(c, true);
 }
 void flow_reset() { f = Flow(); g_pad_override = PadOverride{}; }
 
@@ -1103,6 +1114,7 @@ void flow_pre(CPU* c) {
     f.draw = DRAW_NONE;
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1 || r32(MNU_RUN) != 1 || !netplay_active()) {
         flow_off(c);
+        flow_offline(c);
         if (f.quiet > 0) { // a press of the session (its START) may still be on the way: the pads are found again first
             f.quiet--;
             const Keys none[TS_TEAMS] = {};

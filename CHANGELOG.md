@@ -9,6 +9,8 @@
   (the 2 stacked crates are the buddies every team starts with), so any set you make loads. Online, everyone
   plays with the host's sets and gets their own back afterwards. The USA disc and the European English, French and
   German one (SCES-01923); a set made with one works with the other.
+- **Unlock everything**: a new switch on the launcher's Game tab puts every battle, Battle Toys set and option in
+  Multiplayer's Battle menu, whatever your story has opened, like online. Your save doesn't change.
 
 ## 0.11.0 - 2026-12-08
 
