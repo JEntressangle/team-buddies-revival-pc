@@ -512,7 +512,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_HDTEXT, ID_RECOMMEND,
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES,
-    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH,
+    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_UNLOCK_ALL,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_BIND_DEV = 90, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -892,7 +892,7 @@ static void reset_tab() {
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.volume = d.volume;
-        s.check_updates = d.check_updates; s.discord = d.discord; break;
+        s.check_updates = d.check_updates; s.discord = d.discord; s.unlock_all = d.unlock_all; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.multitap = d.multitap; s.analog_stick = d.analog_stick; break;
     case 4: s.bind = d.bind; break;
     }
@@ -1324,6 +1324,11 @@ static void page_settings() {
                    row(4, L"Discord status",
                        L"Shows your Discord friends you're playing, and whether it's menus or a battle", 52),
                    s.discord))
+            save();
+        if (toggle(ID_UNLOCK_ALL,
+                   row(5, L"Unlock everything",
+                       L"Every battle, Battle Toys set and option in Multiplayer, whatever your story", 52),
+                   s.unlock_all))
             save();
         break;
     }

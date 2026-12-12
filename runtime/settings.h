@@ -67,6 +67,8 @@ struct Settings {
     bool check_updates = true; // the launcher looks for a newer release on GitHub when it opens
     std::string update_skip;   // a release's tag the launcher's update pop-up was told to skip ("v0.3.0")
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
+    bool unlock_all = false;   // MULTIPLAYER's BATTLE SELECT offers every battle, toy set and option, whatever the
+                               // story (online always does)
     int log_level = 1;
     int button_icons = 0;      // 0 = follow the input device, 1 = PlayStation, 2 = Xbox, 3 = keyboard
     std::string online_address;  // last host joined (F9 dialog)
