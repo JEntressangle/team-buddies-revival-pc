@@ -1134,7 +1134,7 @@ static void page_settings() {
     fill({ix + 8, ty + 45, iw - 16, 3}, col::primary, 1.5f);
 
     bool hw = s.renderer == 1;
-    s_rows = s_tab == 0 ? 8 : s_tab == 1 ? 7 : 6; // Graphics has 8 rows, Display 7
+    s_rows = s_tab == 0 ? 8 : s_tab == 1 || s_tab == 2 ? 7 : 6; // Graphics has 8 rows, Display and Game 7
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
