@@ -228,6 +228,9 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x800A4388u, "coop_match(c);"},   // co-op (runtime/coop.cpp): who plays in which team
     {"ENG", 0x800A0274u, "if (g_coop) coop_frame(c);"}, // co-op: a player without a unit takes a free one
     {"ENG", 0x800A4B0Cu, "if (g_six) six_pad_index(c);"},
+    // a level's teams take their colours from the match setup (+42 to +48): in a story mission with random_colours
+    // on, teams 2 to 4 get colours drawn first (runtime/story_colours.cpp)
+    {"ENG", 0x800A67F0u, "story_colours(c);"},
     {"GAME", 0x800E3470u, "if (g_six) six_unit();"},
     {"GAME", 0x800F0800u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
     // online TEAM SELECT: no strength stars (full strength for all); with 5 or 6 players the screen's panels and

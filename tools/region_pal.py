@@ -457,7 +457,7 @@ def tables():
     rows = []
     pat = re.compile(r"0x(80[0-9A-Fa-f]{6})u?")
     for rel in ["six.cpp", "coop.cpp", "online_menu.cpp", "online_view.cpp", "netplay.cpp", "cdrom.cpp", "cpu.cpp",
-                "battle_toys_game.cpp"]:
+                "battle_toys_game.cpp", "story_colours.cpp"]:
         for ln, line in enumerate(open(f"{root}/runtime/{rel}"), 1):
             codepart = line.split("//")[0]
             for mm in pat.finditer(codepart):
