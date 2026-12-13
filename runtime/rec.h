@@ -211,6 +211,20 @@ void six_unit();
 bool six_not_over(CPU* c);
 bool six_match_step();
 u32 six_view();
+// co-op: players sharing a team (coop.cpp); called from the recompiler's patches, the ones after the setup only with
+// g_coop on
+extern bool g_coop;
+void coop_match(CPU* c);
+void coop_start(CPU* c);
+void coop_frame();
+void coop_results();
+void coop_menu_slot(CPU* c); void coop_menu(); int coop_menu_join(int slot); bool coop_menu_legend();
+bool coop_freed(u32 t);
+bool coop_freed_team(u32 team);
+bool coop_taken(u32 unit, u32 player);
+u32 coop_free(u32 player, u32 unit);
+u32 coop_owner(u32 team, u32 player, u32 owner);
+u32 coop_next(u32 dying, u32 next, u32 player);
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
 // netplay_active()
 bool netplay_active();

@@ -151,7 +151,7 @@ void rt_call(CPU* c, u32 a) {
         const bool view = g_view_filter && (a == ra(0x800A3360u) || a == ra(0x800A3480u));
         if (view) view_build_begin(c->r[4]);
         const bool menus = a == ra(0x800C35B4u); // online_menu.cpp: the menus' frame (f_MNU_800C35B4, from SYS)
-        if (menus) online_flow_pre(c);
+        if (menus) { online_flow_pre(c); coop_menu(); } // coop.cpp: HOME forgets the co-op players
         // No demo: the menus' loop (f_SYS_80039BAC) counts the frames without a button press in s0 and, at 1800
         // (30 s), leaves the menus to play a recorded battle. The count starts again on every frame here.
         if (menus && c->r[31] == ra(0x80039C24u)) c->r[16] = 0;

@@ -17,6 +17,10 @@
 - **Online strength**: a STRENGTH row under SKINS in Battle Select, set by player 1, gives every team the same
   strength, 0 to 5 stars (0 to start with), with 5 or 6 players too. Online used to force full strength. The USA disc and the European
   English, French and German one (SCES-01923).
+- **Co-op**: in Multiplayer, players 2 to 4 press R1 in Team Select to join another player's team, each with
+  their own view, sharing the team's buddies (never the same one). The team they left can be a computer team, so
+  two players can take on three computer teams together. Offline, on the USA disc and the European English,
+  French and German one (SCES-01923).
 
 ## 0.11.0 - 2026-12-08
 
