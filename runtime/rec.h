@@ -216,7 +216,7 @@ u32 six_view();
 extern bool g_coop;
 void coop_match(CPU* c);
 void coop_start(CPU* c);
-void coop_frame();
+void coop_frame(CPU* c);
 void coop_results();
 void coop_menu_slot(CPU* c); void coop_menu(); int coop_menu_join(int slot); bool coop_menu_legend();
 bool coop_freed(u32 t);

@@ -28,10 +28,16 @@
 // end of a Death Match when no player's team has a unit left (a team left to the computer is not one of them), the
 // end of battle message of each player (coop_results), and the pause a player without a unit can open too.
 //
+// Story mode (the setup's +28, set by the map's overlay ROT): a mission is one player's, so a second player is added
+// at its setup, in player 1's team, with the split screen for two; the rest is as above. For now only with the test
+// harness: TB_COOP_CAMPAIGN=1 (player 2's pad is pad 2; TB_COOP_CAMPAIGN=3 for pad 3).
+//
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
 // and 4 in team 3 here). Only teams of players who keep their own can be joined. TB_COOP wins over the menu.
 // TB_COOP_KILL="1:300,2:200": every 300 steps a unit of team 1 dies, every 200 one of team 2 (TB_COOP_KILL_FROM: from
 // that step on); the teams' units and the players' are logged as they change.
+// TB_COOP_BUDDY=n: at step n player 1's unit opens a crate with a buddy; TB_COOP_TRACE=1 logs who steers which unit
+// of team 1 as it changes (from the start; with TB_COOP_BUDDY, from step n).
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
@@ -42,7 +48,8 @@ bool g_coop;
 
 namespace {
 
-const u32 CFG = ra(0x8004B394u);       // match setup: u16 +0 views, +2 human players, +4 teams
+const u32 CFG = ra(0x8004B394u);       // match setup: u16 +0 views, +2 human players, +4 teams, u32 +8 split layout,
+                                       // u32 +28 story mode (ROT 800C2040 sets it, the menus' MULTIPLAYER 800C7718 clears it)
 const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228; // +28 the unit its player steers, +52 its player,
                                        // +56 its units (u32 each), +88 first in the list, +92 -> next (u16 each)
 const u32 PLAYERS = ra(0x800BA764u), PLAYER_SIZE = 316; // +0 the unit steered, +16 asks for another, +20 not yet
@@ -78,10 +85,14 @@ int team_players(int t) {
 // team t's own player plays in another team: the team is the computer's
 bool freed(int t) { return t >= 0 && t < s_players && s_team[t] != t; }
 
-// unit u is steered by a player other than `me`
+// unit u is steered by a player other than `me`: the unit a player has (+0), or a unit that is a player's (+612).
+// They differ in the tutorial's scenes (TUTO): when a super buddy is made, player 1's +0 is the new unit for the
+// camera while its own unit stays its own, and the scene gives it back at its end (a co-op player taking it there
+// left player 1 in the scene for good).
 bool taken(u32 u, int me) {
+    const u32 owner = mem_read32(u + 612);
     for (int p = 0; p < s_players; p++)
-        if (p != me && mem_read32(player_at(p)) == u) return true;
+        if (p != me && (mem_read32(player_at(p)) == u || owner == player_at(p))) return true;
     return false;
 }
 
@@ -137,6 +148,17 @@ int menu_teams(int* team, int humans) {
     return n;
 }
 
+bool story() { return mem_read32(CFG + 28) != 0; }
+
+// story mode: the pad of the player who plays in player 1's team, or -1. For now only the test harness,
+// TB_COOP_CAMPAIGN=1 (pad 2) or the pad's number (1 to 4)
+int story_pad() {
+    const char* e = getenv("TB_COOP_CAMPAIGN");
+    if (!e || !*e || !strcmp(e, "0")) return -1;
+    const int n = atoi(e);
+    return n >= 2 && n <= MAX ? n - 1 : 1;
+}
+
 int env_teams(int* team) {
     const char* e = getenv("TB_COOP");
     if (!e || !*e || !strcmp(e, "0")) return 0;
@@ -176,6 +198,45 @@ void test_kill() {
     if (strcmp(s, last)) { strcpy(last, s); plog("coop test: %s (step %u)\n", s, now); }
 }
 
+// test harness, TB_COOP_BUDDY=n: at step n player 1's unit opens a crate with a buddy in it (as six.cpp's
+// TB_SIX_BUDDIES); from then on (or from the start with TB_COOP_TRACE=1) the players' units, their teams' and the
+// units' players are logged as they change, with the overlays loaded
+void test_buddy(CPU* c) {
+    static const int at = getenv("TB_COOP_BUDDY") ? atoi(getenv("TB_COOP_BUDDY")) : 0;
+    static const bool trace = getenv("TB_COOP_TRACE") && atoi(getenv("TB_COOP_TRACE"));
+    if (!at && !trace) return;
+    const u32 now = mem_read32(ra(0x800BDF98u));
+    static u32 was;
+    if (now == (u32)at && was != now) {
+        const u32 items = mem_read32(ra(0x800BC328u)), item = mem_read32(ra(0x800BC32Cu));
+        const u32 who = mem_read32(player_at(0));
+        u32 k = 0;
+        while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
+        RecFn open = rec_lookup(ra(0x800704B4u));
+        if (who && k < items && open) {
+            const CPU keep = *c;
+            c->r[4] = item + k * 24; c->r[5] = who | 0x80000000u; c->r[6] = (who | 0x80000000u) + 8;
+            c->r[29] -= 64;
+            open(c);
+            *c = keep;
+            plog("coop test: player 1's unit %08X opens a buddy crate (step %u)\n", who, now);
+        } else plog("coop test: no buddy crate to open (items %u)\n", items);
+    }
+    was = now;
+    if (!trace && now < (u32)at) return;
+    static char last[512];
+    char s[512];
+    int n = snprintf(s, sizeof s, "players");
+    for (int p = 0; p < s_players; p++) {
+        const u32 pl = player_at(p);
+        n += snprintf(s + n, sizeof s - n, " %08X/%u/%u", mem_read32(pl), mem_read32(pl + 16), mem_read32(pl + 20));
+    }
+    const u32 team = team_at(0);
+    n += snprintf(s + n, sizeof s - n, ", team 1 +28 %08X units", mem_read32(team + 28));
+    each_unit(team, 0, [&](u32 v) { n += snprintf(s + n, sizeof s - n, " %08X:%08X/%u/%X", v, mem_read32(v + 612), mem_read32(v + 768), mem_read32(v + UNIT_BUSY)); return false; });
+    if (strcmp(s, last)) { strcpy(last, s); plog("coop test: %s (step %u, %s)\n", s, now, rec_loaded_overlays().c_str()); }
+}
+
 } // namespace
 
 // ENG 800A1FD4, the match's setup (before anything is built for it): is it a co-op match, and who plays where
@@ -186,7 +247,17 @@ void coop_match(CPU*) {
     s_players = mem_read16(CFG);
     int humans = mem_read16(CFG + 2);
     const bool menu = !env_teams(team);
-    if (menu && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
+    if (menu && story() && !netplay_active() && !g_six && humans == 1 && s_players == 1) {
+        const int pad = story_pad(); // a mission of the story: player 2 in player 1's team, the split screen for two
+        if (pad >= 0 && pad != player_pad(0)) {
+            mem_write16(player_at(1) + 14, (u16)pad);
+            if (mem_read32(CFG + 8) == 0) mem_write32(CFG + 8, 1);
+            mem_write16(CFG, 2);
+            mem_write16(CFG + 2, 2);
+            s_players = humans = 2;
+            team[1] = 0;
+        }
+    } else if (menu && !story() && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
         const int n = menu_teams(team, humans);
         if (n > humans) { // the co-op players' views: the game's split screen for n (+8, views - 1, as the menus set it)
             if (mem_read32(CFG + 8) == (u32)(humans - 1)) mem_write32(CFG + 8, (u32)(n - 1));
@@ -229,8 +300,9 @@ void coop_start(CPU*) {
 // ENG 8009DEC0, the switch, every step of the match: a player without a unit cannot ask for one (the unit it steers
 // reads its pad), so a co-op player without one asks as soon as its team has a free unit (a buddy just made on the
 // base's pad, or one another player left)
-void coop_frame() {
+void coop_frame(CPU* c) {
     test_kill();
+    test_buddy(c);
     for (int p = 0; p < s_players; p++) {
         const u32 pl = player_at(p);
         if (mem_read32(pl) || team_players(s_team[p]) < 2 || mem_read32(pl + 20)) continue;

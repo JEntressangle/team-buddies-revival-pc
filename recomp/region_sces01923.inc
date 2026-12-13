@@ -203,7 +203,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x8007B0C0u, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A4388u, "if (g_six) six_humans(c);"},
     {"ENG", 0x800A4388u, "coop_match(c);"},   // co-op (runtime/coop.cpp): who plays in which team
-    {"ENG", 0x800A0274u, "if (g_coop) coop_frame();"}, // co-op: a player without a unit takes a free one
+    {"ENG", 0x800A0274u, "if (g_coop) coop_frame(c);"}, // co-op: a player without a unit takes a free one
     {"ENG", 0x800A4B0Cu, "if (g_six) six_pad_index(c);"},
     {"GAME", 0x800E3470u, "if (g_six) six_unit();"},
     {"GAME", 0x800F0800u, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left
