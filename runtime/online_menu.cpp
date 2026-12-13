@@ -23,6 +23,7 @@
 // SELECT a player can leave the party, and player 1 can close it, from a dialog (flow_party); whoever leaves restarts
 // offline, and HOME then opens this screen with the reason.
 // Not on HOME, nothing is touched. Emulated time does not move while the port calls the game's functions.
+#include "font5x7.h"
 #include "psx.h"
 #include "region.h"
 #include "platform_common.h"
@@ -1459,7 +1460,7 @@ void party_dialog(Game& g, int p) {
 // ini gives R1 on the keyboard. Its letters first, then the cap at their depth in the ordering table,
 // as the newest there: drawn before them, so under them.
 const int LEGEND_X = 80, LEGEND_Y = 111;   // the centre of the cap and the top of the cap
-void coop_legend(Prims& p, Game& g) {
+void coop_legend(Prims& p, Game& g, int cx = LEGEND_X, int y = LEGEND_Y, const char* label = "COOP") {
     const Font f8 = font(FONT8);
     std::string cap = "R1";
     if (g_input_device == DEV_XBOX) cap = "RB";
@@ -1469,9 +1470,9 @@ void coop_legend(Prims& p, Game& g) {
         if (key >= 0 && key < KEY_COUNT) cap = key_info(key).cap;
     }
     cap = printable(f8, cap);
-    const int w = text_width(f8, cap, 1) + 12, h = 14, x = LEGEND_X - w / 2, y = LEGEND_Y;
+    const int w = text_width(f8, cap, 1) + 12, h = 14, x = cx - w / 2;
     const u32 lo = prim_next();
-    g.text(FONT8, LEGEND_X, y + 3, cap.c_str(), F_CENTRED, rgb(40, 40, 40));
+    g.text(FONT8, cx, y + 3, cap.c_str(), F_CENTRED, rgb(40, 40, 40));
     const u32 hi = prim_next();
     u32 depth = 0;
     for (u32 d = 0; d < OT_LEN; d++) {
@@ -1484,7 +1485,64 @@ void coop_legend(Prims& p, Game& g) {
     p.tile(x + 1, y + 1, w - 2, h - 3, rgb(240, 240, 240));
     p.tile(x + 2, y + 2, w - 4, h - 5, rgb(196, 196, 196));
     p.flush(depth);
-    g.text(FONT8, LEGEND_X, y + h + 4, "COOP", F_CENTRED);
+    g.text(FONT8, cx, y + h + 4, label, F_CENTRED);
+}
+
+// Story mode's map and briefings (ROT), DrawOTag: R1 joins player 1's team (coop.cpp), its legend while a pad of
+// players 2 to 4 is in: R1's key, COOP under it, or who joined (P2, P2 P3 ...). The menus' fonts and text routine
+// are not loaded there (MNU's memory is ROT's), so the key and the letters are tiles: the 5x7 font of the window's
+// chips, a row's run of lit pixels a tile, over a shadow, after everything in the list. The map's screen is 640
+// pixels wide: the legend is laid out on 320 and drawn twice as wide, right of BACK on the row of the game's keys.
+const int STORY_LEGEND_X = 305, STORY_LEGEND_Y = 200;   // the centre of the key and its top (x on 320)
+const int SX = 2;
+int tile_text_width(const std::string& t) { return t.empty() ? 0 : (int)t.size() * 6 - 1; }
+void tile_text(Prims& p, int x, int y, const std::string& t, u32 color) {
+    for (size_t k = 0; k < t.size(); k++) {
+        const u8* gl = glyph5x7(t[k]);
+        if (!gl) continue;
+        for (int row = 0; row < 7; row++)
+            for (int col = 0; col < 5;) {
+                if (!(gl[row] & (0x10 >> col))) { col++; continue; }
+                int run = 1;
+                while (col + run < 5 && (gl[row] & (0x10 >> (col + run)))) run++;
+                p.tile(SX * (x + 6 * (int)k + col), y + row, SX * run, 1, color);
+                col += run;
+            }
+    }
+}
+void story_draw(CPU* c) {
+    u32 joined = 0;
+    if (!coop_story_frame(&joined)) return;
+    Prims p;
+    if (!p.begin()) return;
+    const u32 env = p.rec + 56; // the list starts at the draw env packet (or, as in the menus, at a packet before it)
+    if ((c->r[5] & 0xFFFFFF) != (env & 0xFFFFFF) && (r32(c->r[5]) & 0xFFFFFF) != (env & 0xFFFFFF)) {
+        log_once("story_list", "coop: story, unknown list %08X\n", c->r[5]);
+        return;
+    }
+    std::string cap = "R1";
+    if (g_input_device == DEV_XBOX) cap = "RB";
+    else if (g_input_device == DEV_KEYBOARD) {
+        const int* k = g_settings.bind.key[BA_R1];
+        const int key = k[0] >= 0 ? k[0] : k[1];
+        if (key >= 0 && key < KEY_COUNT) cap = key_info(key).cap;
+    }
+    std::string shown;
+    for (char ch : cap) { const char u = (char)toupper((unsigned char)ch); if (glyph5x7(u) || u == ' ') shown += u; }
+    if (shown.empty()) shown = "R1";
+    std::string label;
+    for (int i = 1; i < 4; i++) if (joined & (1u << i)) label += (label.empty() ? "P" : " P") + std::to_string(i + 1);
+    if (label.empty()) label = "COOP";
+    const int cx = STORY_LEGEND_X, y = STORY_LEGEND_Y, w = tile_text_width(shown) + 10, h = 15, x = cx - w / 2;
+    p.tile(SX * (x + 1), y, SX * (w - 2), h, rgb(72, 72, 72));      // the key: a dark rim, a light top edge, the face
+    p.tile(SX * x, y + 1, SX * w, h - 2, rgb(72, 72, 72));
+    p.tile(SX * (x + 1), y + 1, SX * (w - 2), h - 3, rgb(240, 240, 240));
+    p.tile(SX * (x + 1) + 1, y + 2, SX * (w - 2) - 2, h - 5, rgb(196, 196, 196));
+    tile_text(p, cx - tile_text_width(shown) / 2, y + 4, shown, rgb(40, 40, 40));
+    const int lx = cx - tile_text_width(label) / 2, ly = y + h + 3;
+    tile_text(p, lx + 1, ly + 1, label, rgb(16, 16, 16));
+    tile_text(p, lx, ly, label, joined ? rgb(255, 223, 48) : rgb(255, 255, 255));
+    p.flush_over(0);
 }
 
 // DrawOTag of a frame of the two screens: who is ready, and what to do
@@ -1650,6 +1708,7 @@ bool online_menu_reopen_pending() { return s_reopen; }
 
 void online_menu_frame(CPU* c) {
     view_menu_clear(); // this DrawOTag's list gets only the dialogs flow_draw adds now (online_view.cpp)
+    if (rec_loaded_overlays().find("ROT") != std::string::npos) story_draw(c);
     if (r32(HOME_FN) != HOME_SIG0 || r32(HOME_FN + 4) != HOME_SIG1) { // not the menus
         s.screen = CLOSED;
         s.prev_state = s.prev_sel = -1;

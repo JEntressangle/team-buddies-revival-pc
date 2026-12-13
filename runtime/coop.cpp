@@ -28,9 +28,12 @@
 // end of a Death Match when no player's team has a unit left (a team left to the computer is not one of them), the
 // end of battle message of each player (coop_results), and the pause a player without a unit can open too.
 //
-// Story mode (the setup's +28, set by the map's overlay ROT): a mission is one player's, so a second player is added
-// at its setup, in player 1's team, with the split screen for two; the rest is as above. For now only with the test
-// harness: TB_COOP_CAMPAIGN=1 (player 2's pad is pad 2; TB_COOP_CAMPAIGN=3 for pad 3).
+// Story mode (the setup's +28, set by the map's overlay ROT): a mission is one player's. On the map and its screens
+// (ROT), players 2 to 4 press R1 on their pad to join player 1's team for the missions to come, R1 again to leave
+// (without the multitap setting the game sees two controllers: player 2 only, its pad in port 2, game_pad);
+// HOME forgets them, and a pad taken out leaves. The map shows R1's key right of BACK, COOP under it or who joined
+// (online_menu.cpp). At a mission's setup the joined pads' players are added in player 1's team, with the split
+// screen for them; the rest is as above. Test harness: TB_COOP_CAMPAIGN=1 adds pad 2 (TB_COOP_CAMPAIGN=3: pad 3).
 //
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
 // and 4 in team 3 here). Only teams of players who keep their own can be joined. TB_COOP wins over the menu.
@@ -41,6 +44,7 @@
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
+#include "settings.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -64,6 +68,9 @@ int s_team[MAX] = {0, 1, 2, 3}; // each player's team
 int s_players;                  // the match's views (players with a record)
 int s_join[MAX] = {-1, -1, -1, -1}; // TEAM SELECT: slot i's player plays in slot s_join[i]'s team (-1: its own)
 int s_menu_seen;                    // TEAM SELECT ran coop_menu_slot lately: a pad of players 2 to 4 is in
+bool s_story[MAX];                  // story mode: pad i (2 to 4) plays in player 1's team (R1 on the map)
+u16 s_story_was[MAX];               // the pads' buttons at the map's last frame
+
 
 u32 team_at(int t) { return TEAMS + TEAM_SIZE * (u32)t; }
 u32 player_at(int p) { return PLAYERS + PLAYER_SIZE * (u32)p; }
@@ -150,13 +157,19 @@ int menu_teams(int* team, int humans) {
 
 bool story() { return mem_read32(CFG + 28) != 0; }
 
-// story mode: the pad of the player who plays in player 1's team, or -1. For now only the test harness,
-// TB_COOP_CAMPAIGN=1 (pad 2) or the pad's number (1 to 4)
-int story_pad() {
+// story mode: the pads that play in player 1's team, as R1 on the map chose them; the test harness TB_COOP_CAMPAIGN=1
+// adds pad 2 (TB_COOP_CAMPAIGN=3: pad 3)
+// The game's number for controller i (g_pads): with a multitap in port 1 its slots 0 to 3; without one the
+// controller in port 2 (the second) is slot 4, and the third and fourth are not seen at all (-1). See bios.cpp.
+int game_pad(int i) { return g_settings.multitap ? i : i == 1 ? 4 : i == 0 ? 0 : -1; }
+
+int story_pads(int* pad) {
+    int n = 0;
     const char* e = getenv("TB_COOP_CAMPAIGN");
-    if (!e || !*e || !strcmp(e, "0")) return -1;
-    const int n = atoi(e);
-    return n >= 2 && n <= MAX ? n - 1 : 1;
+    const int env = e && *e && strcmp(e, "0") ? (atoi(e) >= 2 && atoi(e) <= MAX ? atoi(e) - 1 : 1) : -1;
+    for (int i = 1; i < MAX; i++)
+        if ((s_story[i] || i == env) && game_pad(i) >= 0) pad[n++] = game_pad(i);
+    return n;
 }
 
 int env_teams(int* team) {
@@ -248,14 +261,18 @@ void coop_match(CPU*) {
     int humans = mem_read16(CFG + 2);
     const bool menu = !env_teams(team);
     if (menu && story() && !netplay_active() && !g_six && humans == 1 && s_players == 1) {
-        const int pad = story_pad(); // a mission of the story: player 2 in player 1's team, the split screen for two
-        if (pad >= 0 && pad != player_pad(0)) {
-            mem_write16(player_at(1) + 14, (u16)pad);
-            if (mem_read32(CFG + 8) == 0) mem_write32(CFG + 8, 1);
-            mem_write16(CFG, 2);
-            mem_write16(CFG + 2, 2);
-            s_players = humans = 2;
-            team[1] = 0;
+        int pad[MAX], n = 1; // a mission of the story: the joined pads' players in player 1's team, the split screen
+        const int k = story_pads(pad);
+        for (int i = 0; i < k && n < MAX; i++)
+            if (pad[i] != player_pad(0)) {
+                mem_write16(player_at(n) + 14, (u16)pad[i]);
+                team[n++] = 0;
+            }
+        if (n > 1) {
+            if (mem_read32(CFG + 8) == 0) mem_write32(CFG + 8, (u32)(n - 1));
+            mem_write16(CFG, (u16)n);
+            mem_write16(CFG + 2, (u16)n);
+            s_players = humans = n;
         }
     } else if (menu && !story() && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
         const int n = menu_teams(team, humans);
@@ -387,9 +404,12 @@ void coop_menu_slot(CPU* c) {
     }
 }
 
-// the menus' frame: HOME forgets the co-op players
+// the menus' frame: HOME forgets the co-op players (Team Select's and the story's)
 void coop_menu() {
-    if (mem_read32(MNU_STATE) == 0) for (int& j : s_join) j = -1;
+    if (mem_read32(MNU_STATE) == 0) {
+        for (int& j : s_join) j = -1;
+        for (bool& b : s_story) b = false;
+    }
     if (s_menu_seen > 0) s_menu_seen--;
 }
 
@@ -399,3 +419,30 @@ bool coop_menu_legend() { return s_menu_seen > 0 && !netplay_active() && !g_six;
 
 // the team slot i's player joined in TEAM SELECT (-1: its own)
 int coop_menu_join(int i) { return i >= 0 && i < MAX && !netplay_active() ? s_join[i] : -1; }
+
+// Story mode's map and briefings (the overlay ROT), every frame: R1 on pad 2 to 4 joins player 1's team for the
+// missions to come, R1 again leaves it; a pad taken out leaves too. Returns whether the screen shows the legend (a
+// pad of players 2 to 4 is in), and in `joined` the pads that joined (bit i: pad i).
+bool coop_story_frame(u32* joined) {
+    *joined = 0;
+    if (netplay_active() || g_six) return false;
+    bool any = false;
+    for (int i = 1; i < MAX; i++) {
+        const PadState& d = g_pads[i];
+        const bool in = d.connected && game_pad(i) >= 0; // a controller the game does not see cannot join
+        const u16 b = in ? d.buttons : 0, was = s_story_was[i];
+        s_story_was[i] = b;
+        if (!in) {
+            if (s_story[i]) plog("coop: story, pad %d is out: leaves player 1's team\n", i + 1);
+            s_story[i] = false;
+            continue;
+        }
+        any = true;
+        if ((b & PAD_R1) && !(was & PAD_R1)) {
+            s_story[i] = !s_story[i];
+            plog("coop: story, pad %d %s player 1's team\n", i + 1, s_story[i] ? "joins" : "leaves");
+        }
+        if (s_story[i]) *joined |= 1u << i;
+    }
+    return any;
+}
