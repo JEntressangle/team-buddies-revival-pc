@@ -33,7 +33,9 @@
 // (without the multitap setting the game sees two controllers: player 2 only, its pad in port 2, game_pad);
 // HOME forgets them, and a pad taken out leaves. The map shows R1's key right of BACK, COOP under it or who joined
 // (online_menu.cpp). At a mission's setup the joined pads' players are added in player 1's team, with the split
-// screen for them; the rest is as above. Test harness: TB_COOP_CAMPAIGN=1 adds pad 2 (TB_COOP_CAMPAIGN=3: pad 3).
+// screen for them; the rest is as above. The mission's first units are the ones it has for one player; when its base
+// is destroyed from the start (nothing can be made), each of players 2 to 4 gets a unit of its own, a copy of the
+// team's first one, made beside it (story_buddies). Test harness: TB_COOP_CAMPAIGN=1 adds pad 2 (=3: pad 3).
 //
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
 // and 4 in team 3 here). Only teams of players who keep their own can be joined. TB_COOP wins over the menu.
@@ -317,7 +319,63 @@ void coop_start(CPU*) {
 // ENG 8009DEC0, the switch, every step of the match: a player without a unit cannot ask for one (the unit it steers
 // reads its pad), so a co-op player without one asks as soon as its team has a free unit (a buddy just made on the
 // base's pad, or one another player left)
+// Story mode, the mission's first units (ENG 8006E230): the record ENG 8006E444 makes player 1's team's first unit
+// from (patch at 8006E3D8: a0 the record, 16 bytes: +0 its type, +4 its weapon, +8 what it carries, -1 none; s1 the
+// team, s0 the unit) is kept, in RAM no one else uses in story mode (six.cpp's and the online bases' are above), as
+// the game's table is freed once the units are made (8006E400). A mission can destroy the team's base at its first
+// step (GAME 800E73E0 from the house's ENG 8008E280): then nothing can be made, and each player without a unit gets
+// one made from that record, in place 1 to 3 around the team's start (place 0 is player 1's unit); it is the
+// computer's until the player takes it (coop_frame, as any free unit). Not before the mission's READY... GO!! is
+// over (player 1's camera follows its unit, player +156): a unit made during it leaves player 1's view on the
+// opening shot, without its counters. The base is watched from then on for STORY_WATCH steps (a mission may destroy
+// it a little later, or have none: team +216 not set); what is seen is logged.
+namespace {
+const u32 FIRST_UNIT = 0x8000A1E0u;
+const u32 BASE_DESTROYED = 308; // a team's base (team +216), +308: destroyed (GAME 800E73E0)
+const u32 PLAYER_CAMERA_UNIT = 156;
+const u32 STORY_WATCH = 300;    // steps after READY... GO!! in which a base destroyed (or none) still gives the units
+bool s_first_units;             // made, the base is yet to be looked at
+}
+
+void coop_first_unit(CPU* c) {
+    if (c->r[17] != 0 || c->r[16] != 0) return;
+    for (u32 k = 0; k < 16; k += 4) mem_write32(FIRST_UNIT + k, mem_read32(c->r[4] + k));
+}
+
+void coop_first_units_made(CPU*) { s_first_units = true; }
+
+namespace {
+void story_buddies(CPU* c) {
+    static u32 since;   // the step READY... GO!! was over at
+    if (!s_first_units || !story() || !mem_read32(player_at(0) + PLAYER_CAMERA_UNIT)) { since = 0; return; }
+    const u32 now = mem_read32(ra(0x800BDF98u)), team = team_at(0), base = mem_read32(team + 216);
+    const bool none = base < 0x80000000u, destroyed = none || mem_read32(base + BASE_DESTROYED);
+    if (!since) {
+        since = now ? now : 1;
+        plog("coop: story, step %u: team 1's base %08X%s\n", now, base,
+             none ? " (none)" : destroyed ? " destroyed" : mem_read32(base + 312) ? "" : " without a house");
+    }
+    if (!destroyed) {
+        if (now - since >= STORY_WATCH) s_first_units = false;
+        return;
+    }
+    s_first_units = false;
+    RecFn make = rec_lookup(ra(0x8006E444u));
+    if (!make) return;
+    for (int p = 1, place = 1; p < s_players && place < 4; p++) {
+        if (s_team[p] != 0 || mem_read32(player_at(p))) continue;
+        const CPU keep = *c;
+        c->r[4] = FIRST_UNIT; c->r[5] = 0; c->r[6] = (u32)place++;
+        c->r[29] -= 64;
+        make(c);
+        *c = keep;
+        plog("coop: story, the base is destroyed: a unit for player %d (step %u)\n", p + 1, mem_read32(ra(0x800BDF98u)));
+    }
+}
+}
+
 void coop_frame(CPU* c) {
+    story_buddies(c);
     test_kill();
     test_buddy(c);
     for (int p = 0; p < s_players; p++) {

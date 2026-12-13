@@ -194,6 +194,11 @@ static Patch k_patches[] = {
     {"ENG", 0x8006E3B0u, nullptr, "if (coop_story()) c->r[3] = 1;"},
     {"ENG", 0x8006E494u, nullptr, "if (coop_story()) c->r[2] = 1;"},
     {"ENG", 0x8006E7CCu, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    // the record ENG 8006E444 makes a team's unit from: player 1's team's first one is kept; once all are made (the
+    // loop's test at 8006E400 fails), a unit more for each other player when the team's base is destroyed from the
+    // start (coop.cpp)
+    {"ENG", 0x8006E3D8u, nullptr, "if (coop_story()) coop_first_unit(c);"},
+    {"ENG", 0x8006E400u, nullptr, "if (coop_story() && !c->r[2]) coop_first_units_made(c);"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
