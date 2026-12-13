@@ -188,6 +188,29 @@ static Patch k_patches[] = {
     {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
     // a player's unit died: the next one is one no other player steers (or none)
     {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
+    // the teams' first units (ENG 8006E230): with one human player a story mission makes all the level says (how many
+    // at 8006E3B0, then in ENG 8006E444 each one's type at 8006E494, its weapon and what it carries at 8006E7CC: the
+    // commando, the bus, the generals, the boss), with more one plain buddy a team; a co-op mission is one player's
+    {"ENG", 0x8006E3B0u, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    {"ENG", 0x8006E494u, nullptr, "if (coop_story()) c->r[2] = 1;"},
+    {"ENG", 0x8006E7CCu, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    // the record ENG 8006E444 makes a team's unit from: player 1's team's first one is kept; once all are made (the
+    // loop's test at 8006E400 fails), a unit more for each other player when the team's base is destroyed from the
+    // start (coop.cpp)
+    {"ENG", 0x8006E3D8u, nullptr, "if (coop_story()) coop_first_unit(c);"},
+    {"ENG", 0x8006E400u, nullptr, "if (coop_story() && !c->r[2]) coop_first_units_made(c);"},
+    // the scene that shows a new kind of buddy (camera mode 8, ENG 8009FA04): in a story battle (the setup's +18 is 0)
+    // a player's first unit (8006E6A4) or a unit a player's unit makes (80071530, the maker's player then steers it)
+    // whose kind has it (kind +68 bit 0); never in co-op, where the scene's camera got stuck once a teammate took a unit
+    {"ENG", 0x8006E6A4u, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    {"ENG", 0x80071530u, nullptr, "if (coop_story()) c->r[2] = 1;"},
+    // an enemy group's target, team 1's +28 (the unit its player steers): in co-op the nearest player's (coop.cpp)
+    {"GAME", 0x80100AD0u, nullptr, "if (coop_story()) coop_target(c);"},
+    // a weapon without a target of its own takes team 1's first unit (BOSS A NOVA's ray): the nearest player's
+    {"GAME", 0x8010ACD8u, nullptr, "if (coop_story()) coop_ray_target(c);"},
+    // a mission script gives a unit its target (a0 the unit, a1 the target; command 92 keeps the nearest unit it
+    // found at the time): a player's unit becomes the nearest player's, picked again as the players move (coop.cpp)
+    {"GAME", 0x800DD620u, nullptr, "if (coop_story()) coop_script_target(c);"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
@@ -203,7 +226,7 @@ static Hook k_entry_hooks[] = {
     {"ENG", 0x80078D0Cu, "if (g_six) six_kill_reset();"},
     {"ENG", 0x800A1FD4u, "if (g_six) six_humans(c);"},
     {"ENG", 0x800A1FD4u, "coop_match(c);"},   // co-op (runtime/coop.cpp): who plays in which team
-    {"ENG", 0x8009DEC0u, "if (g_coop) coop_frame();"}, // co-op: a player without a unit takes a free one
+    {"ENG", 0x8009DEC0u, "if (g_coop) coop_frame(c);"}, // co-op: a player without a unit takes a free one
     {"ENG", 0x800A2758u, "if (g_six) six_pad_index(c);"},
     {"GAME", 0x800E118Cu, "if (g_six) six_unit();"},
     {"GAME", 0x800EE51Cu, "if (g_six && six_not_over(c)) return;"}, // a Death Match ends with one team left

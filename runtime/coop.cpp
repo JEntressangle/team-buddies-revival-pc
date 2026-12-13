@@ -28,13 +28,25 @@
 // end of a Death Match when no player's team has a unit left (a team left to the computer is not one of them), the
 // end of battle message of each player (coop_results), and the pause a player without a unit can open too.
 //
+// Story mode (the setup's +28, set by the map's overlay ROT): a mission is one player's. On the map and its screens
+// (ROT), players 2 to 4 press R1 on their pad to join player 1's team for the missions to come, R1 again to leave
+// (without the multitap setting the game sees two controllers: player 2 only, its pad in port 2, game_pad);
+// HOME forgets them, and a pad taken out leaves. The map shows R1's key right of BACK, COOP under it or who joined
+// (online_menu.cpp). At a mission's setup the joined pads' players are added in player 1's team, with the split
+// screen for them; the rest is as above. The mission's first units are the ones it has for one player; when its base
+// is destroyed from the start (nothing can be made), each of players 2 to 4 gets a unit of its own, a copy of the
+// team's first one, made beside it (story_buddies). Test harness: TB_COOP_CAMPAIGN=1 adds pad 2 (=3: pad 3).
+//
 // Test harness: TB_COOP=1 puts player 2 in player 1's team; TB_COOP="0,0,2,2" gives each player's team (players 3
 // and 4 in team 3 here). Only teams of players who keep their own can be joined. TB_COOP wins over the menu.
 // TB_COOP_KILL="1:300,2:200": every 300 steps a unit of team 1 dies, every 200 one of team 2 (TB_COOP_KILL_FROM: from
 // that step on); the teams' units and the players' are logged as they change.
+// TB_COOP_BUDDY=n: at step n player 1's unit opens a crate with a buddy; TB_COOP_TRACE=1 logs who steers which unit
+// of team 1 as it changes (from the start; with TB_COOP_BUDDY, from step n).
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
+#include "settings.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -42,7 +54,8 @@ bool g_coop;
 
 namespace {
 
-const u32 CFG = ra(0x8004B394u);       // match setup: u16 +0 views, +2 human players, +4 teams
+const u32 CFG = ra(0x8004B394u);       // match setup: u16 +0 views, +2 human players, +4 teams, u32 +8 split layout,
+                                       // u32 +28 story mode (ROT 800C2040 sets it, the menus' MULTIPLAYER 800C7718 clears it)
 const u32 TEAMS = ra(0x800BAC58u), TEAM_SIZE = 228; // +28 the unit its player steers, +52 its player,
                                        // +56 its units (u32 each), +88 first in the list, +92 -> next (u16 each)
 const u32 PLAYERS = ra(0x800BA764u), PLAYER_SIZE = 316; // +0 the unit steered, +16 asks for another, +20 not yet
@@ -57,6 +70,9 @@ int s_team[MAX] = {0, 1, 2, 3}; // each player's team
 int s_players;                  // the match's views (players with a record)
 int s_join[MAX] = {-1, -1, -1, -1}; // TEAM SELECT: slot i's player plays in slot s_join[i]'s team (-1: its own)
 int s_menu_seen;                    // TEAM SELECT ran coop_menu_slot lately: a pad of players 2 to 4 is in
+bool s_story[MAX];                  // story mode: pad i (2 to 4) plays in player 1's team (R1 on the map)
+u16 s_story_was[MAX];               // the pads' buttons at the map's last frame
+
 
 u32 team_at(int t) { return TEAMS + TEAM_SIZE * (u32)t; }
 u32 player_at(int p) { return PLAYERS + PLAYER_SIZE * (u32)p; }
@@ -78,10 +94,14 @@ int team_players(int t) {
 // team t's own player plays in another team: the team is the computer's
 bool freed(int t) { return t >= 0 && t < s_players && s_team[t] != t; }
 
-// unit u is steered by a player other than `me`
+// unit u is steered by a player other than `me`: the unit a player has (+0), or a unit that is a player's (+612).
+// They differ in the tutorial's scenes (TUTO): when a super buddy is made, player 1's +0 is the new unit for the
+// camera while its own unit stays its own, and the scene gives it back at its end (a co-op player taking it there
+// left player 1 in the scene for good).
 bool taken(u32 u, int me) {
+    const u32 owner = mem_read32(u + 612);
     for (int p = 0; p < s_players; p++)
-        if (p != me && mem_read32(player_at(p)) == u) return true;
+        if (p != me && (mem_read32(player_at(p)) == u || owner == player_at(p))) return true;
     return false;
 }
 
@@ -137,6 +157,23 @@ int menu_teams(int* team, int humans) {
     return n;
 }
 
+bool story() { return mem_read32(CFG + 28) != 0; }
+
+// story mode: the pads that play in player 1's team, as R1 on the map chose them; the test harness TB_COOP_CAMPAIGN=1
+// adds pad 2 (TB_COOP_CAMPAIGN=3: pad 3)
+// The game's number for controller i (g_pads): with a multitap in port 1 its slots 0 to 3; without one the
+// controller in port 2 (the second) is slot 4, and the third and fourth are not seen at all (-1). See bios.cpp.
+int game_pad(int i) { return g_settings.multitap ? i : i == 1 ? 4 : i == 0 ? 0 : -1; }
+
+int story_pads(int* pad) {
+    int n = 0;
+    const char* e = getenv("TB_COOP_CAMPAIGN");
+    const int env = e && *e && strcmp(e, "0") ? (atoi(e) >= 2 && atoi(e) <= MAX ? atoi(e) - 1 : 1) : -1;
+    for (int i = 1; i < MAX; i++)
+        if ((s_story[i] || i == env) && game_pad(i) >= 0) pad[n++] = game_pad(i);
+    return n;
+}
+
 int env_teams(int* team) {
     const char* e = getenv("TB_COOP");
     if (!e || !*e || !strcmp(e, "0")) return 0;
@@ -176,6 +213,45 @@ void test_kill() {
     if (strcmp(s, last)) { strcpy(last, s); plog("coop test: %s (step %u)\n", s, now); }
 }
 
+// test harness, TB_COOP_BUDDY=n: at step n player 1's unit opens a crate with a buddy in it (as six.cpp's
+// TB_SIX_BUDDIES); from then on (or from the start with TB_COOP_TRACE=1) the players' units, their teams' and the
+// units' players are logged as they change, with the overlays loaded
+void test_buddy(CPU* c) {
+    static const int at = getenv("TB_COOP_BUDDY") ? atoi(getenv("TB_COOP_BUDDY")) : 0;
+    static const bool trace = getenv("TB_COOP_TRACE") && atoi(getenv("TB_COOP_TRACE"));
+    if (!at && !trace) return;
+    const u32 now = mem_read32(ra(0x800BDF98u));
+    static u32 was;
+    if (now == (u32)at && was != now) {
+        const u32 items = mem_read32(ra(0x800BC328u)), item = mem_read32(ra(0x800BC32Cu));
+        const u32 who = mem_read32(player_at(0));
+        u32 k = 0;
+        while (k < items && mem_read32(item + k * 24 + 4) != 3) k++;
+        RecFn open = rec_lookup(ra(0x800704B4u));
+        if (who && k < items && open) {
+            const CPU keep = *c;
+            c->r[4] = item + k * 24; c->r[5] = who | 0x80000000u; c->r[6] = (who | 0x80000000u) + 8;
+            c->r[29] -= 64;
+            open(c);
+            *c = keep;
+            plog("coop test: player 1's unit %08X opens a buddy crate (step %u)\n", who, now);
+        } else plog("coop test: no buddy crate to open (items %u)\n", items);
+    }
+    was = now;
+    if (!trace && now < (u32)at) return;
+    static char last[512];
+    char s[512];
+    int n = snprintf(s, sizeof s, "players");
+    for (int p = 0; p < s_players; p++) {
+        const u32 pl = player_at(p);
+        n += snprintf(s + n, sizeof s - n, " %08X/%u/%u", mem_read32(pl), mem_read32(pl + 16), mem_read32(pl + 20));
+    }
+    const u32 team = team_at(0);
+    n += snprintf(s + n, sizeof s - n, ", team 1 +28 %08X units", mem_read32(team + 28));
+    each_unit(team, 0, [&](u32 v) { n += snprintf(s + n, sizeof s - n, " %08X:%08X/%u/%X", v, mem_read32(v + 612), mem_read32(v + 768), mem_read32(v + UNIT_BUSY)); return false; });
+    if (strcmp(s, last)) { strcpy(last, s); plog("coop test: %s (step %u, %s)\n", s, now, rec_loaded_overlays().c_str()); }
+}
+
 } // namespace
 
 // ENG 800A1FD4, the match's setup (before anything is built for it): is it a co-op match, and who plays where
@@ -186,7 +262,21 @@ void coop_match(CPU*) {
     s_players = mem_read16(CFG);
     int humans = mem_read16(CFG + 2);
     const bool menu = !env_teams(team);
-    if (menu && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
+    if (menu && story() && !netplay_active() && !g_six && humans == 1 && s_players == 1) {
+        int pad[MAX], n = 1; // a mission of the story: the joined pads' players in player 1's team, the split screen
+        const int k = story_pads(pad);
+        for (int i = 0; i < k && n < MAX; i++)
+            if (pad[i] != player_pad(0)) {
+                mem_write16(player_at(n) + 14, (u16)pad[i]);
+                team[n++] = 0;
+            }
+        if (n > 1) {
+            if (mem_read32(CFG + 8) == 0) mem_write32(CFG + 8, (u32)(n - 1));
+            mem_write16(CFG, (u16)n);
+            mem_write16(CFG + 2, (u16)n);
+            s_players = humans = n;
+        }
+    } else if (menu && !story() && !netplay_active() && !g_six && humans >= 1 && humans <= MAX && s_players == humans) {
         const int n = menu_teams(team, humans);
         if (n > humans) { // the co-op players' views: the game's split screen for n (+8, views - 1, as the menus set it)
             if (mem_read32(CFG + 8) == (u32)(humans - 1)) mem_write32(CFG + 8, (u32)(n - 1));
@@ -229,8 +319,190 @@ void coop_start(CPU*) {
 // ENG 8009DEC0, the switch, every step of the match: a player without a unit cannot ask for one (the unit it steers
 // reads its pad), so a co-op player without one asks as soon as its team has a free unit (a buddy just made on the
 // base's pad, or one another player left)
-void coop_frame() {
+// Story mode, the mission's first units (ENG 8006E230): the record ENG 8006E444 makes player 1's team's first unit
+// from (patch at 8006E3D8: a0 the record, 16 bytes: +0 its type, +4 its weapon, +8 what it carries, -1 none; s1 the
+// team, s0 the unit) is kept, in RAM no one else uses in story mode (six.cpp's and the online bases' are above), as
+// the game's table is freed once the units are made (8006E400). A mission can destroy the team's base at its first
+// step (GAME 800E73E0 from the house's ENG 8008E280): then nothing can be made, and each player without a unit gets
+// one made from that record, in place 1 to 3 around the team's start (place 0 is player 1's unit); it is the
+// computer's until the player takes it (coop_frame, as any free unit). Not before the mission's READY... GO!! is
+// over (player 1's camera follows its unit, player +156): a unit made during it leaves player 1's view on the
+// opening shot, without its counters. The base is watched from then on for STORY_WATCH steps (a mission may destroy
+// it a little later, or have none: team +216 not set); what is seen is logged.
+namespace {
+const u32 FIRST_UNIT = 0x8000A1E0u;
+const u32 BASE_DESTROYED = 308; // a team's base (team +216), +308: destroyed (GAME 800E73E0)
+const u32 PLAYER_CAMERA_UNIT = 156;
+const u32 STORY_WATCH = 300;    // steps after READY... GO!! in which a base destroyed (or none) still gives the units
+bool s_first_units;             // made, the base is yet to be looked at
+}
+
+void coop_first_unit(CPU* c) {
+    if (c->r[17] != 0 || c->r[16] != 0) return;
+    for (u32 k = 0; k < 16; k += 4) mem_write32(FIRST_UNIT + k, mem_read32(c->r[4] + k));
+}
+
+void coop_first_units_made(CPU*) { s_first_units = true; }
+
+namespace {
+void story_buddies(CPU* c) {
+    static u32 since;   // the step READY... GO!! was over at
+    if (!s_first_units || !story() || !mem_read32(player_at(0) + PLAYER_CAMERA_UNIT)) { since = 0; return; }
+    const u32 now = mem_read32(ra(0x800BDF98u)), team = team_at(0), base = mem_read32(team + 216);
+    const bool none = base < 0x80000000u, destroyed = none || mem_read32(base + BASE_DESTROYED);
+    if (!since) {
+        since = now ? now : 1;
+        plog("coop: story, step %u: team 1's base %08X%s\n", now, base,
+             none ? " (none)" : destroyed ? " destroyed" : mem_read32(base + 312) ? "" : " without a house");
+    }
+    if (!destroyed) {
+        if (now - since >= STORY_WATCH) s_first_units = false;
+        return;
+    }
+    s_first_units = false;
+    RecFn make = rec_lookup(ra(0x8006E444u));
+    if (!make) return;
+    for (int p = 1, place = 1; p < s_players && place < 4; p++) {
+        if (s_team[p] != 0 || mem_read32(player_at(p))) continue;
+        const CPU keep = *c;
+        c->r[4] = FIRST_UNIT; c->r[5] = 0; c->r[6] = (u32)place++;
+        c->r[29] -= 64;
+        make(c);
+        *c = keep;
+        plog("coop: story, the base is destroyed: a unit for player %d (step %u)\n", p + 1, mem_read32(ra(0x800BDF98u)));
+    }
+}
+}
+
+// The unit of the players of team 1 nearest to unit me (x and z), 0 if none of them has one. A dying unit (+668 set,
+// or +264 & 0x300, as the game's own search ENG 8007802C skips it) stays its player's for a while: it does not count.
+static u32 nearest_player_unit(u32 me) {
+    u32 best = 0;
+    long long best_d = 0;
+    for (int p = 0; p < s_players; p++) {
+        const u32 u = mem_read32(player_at(p));
+        if (s_team[p] != 0 || u < 0x80000000u) continue;
+        if (mem_read16(u + 668) || (mem_read32(u + 264) & 0x300u)) continue;
+        const long long dx = (s16)mem_read16(u + 8) - (s16)mem_read16(me + 8);
+        const long long dz = (s16)mem_read16(u + 12) - (s16)mem_read16(me + 12);
+        const long long d = dx * dx + dz * dz;
+        if (!best || d < best_d) { best = u; best_d = d; }
+    }
+    return best;
+}
+
+// Story mode, an enemy's target (GAME 80100AB0, patch at 80100AD0): the game gives the first unit of a group that no
+// player steers (t0, from 80100A58) team 1's +28 as the unit to go for (a3, its position at +8: s16 x, y, z), the
+// one its player steers; in co-op that is whichever player of the team took a unit last, so a boss went for one
+// player until that one's unit died. In co-op it goes for the nearest of the players' units.
+void coop_target(CPU* c) {
+    const u32 me = c->r[8];
+    if (!me || s_players < 2) return;
+    const u32 best = nearest_player_unit(me);
+    if (!best) return;
+    static u32 last_me, last;
+    if (best != c->r[7] && (me != last_me || best != last))
+        plog("coop: story, %08X goes for %08X, the nearest player's unit, not %08X\n", me, best, c->r[7]);
+    last_me = me; last = best;
+    c->r[7] = best;
+}
+
+// Story mode, the target of a weapon that finds none of its own (GAME 80106098 -> 8010ACCC, patch at 8010ACD8: BOSS A
+// NOVA's ray): the game takes team 1's first unit (+56, s1), the first player's, and fires if it is in range and in
+// front; in co-op the ray went for player 1 wherever the boss was. It takes the nearest of the players' units.
+void coop_ray_target(CPU* c) {
+    if (s_players < 2) return;
+    const u32 best = nearest_player_unit(c->r[4]);
+    if (!best) return;
+    static u32 last;
+    if (best != c->r[17] && best != last)
+        plog("coop: story, %08X fires at %08X, the nearest player's unit, not %08X\n", c->r[4], best, c->r[17]);
+    last = best;
+    c->r[17] = best;
+}
+
+namespace {
+// The units a mission script gave a player's unit as their target (see coop_script_target), checked every
+// CHASE_EVERY steps.
+constexpr int CHASE_MAX = 16;
+constexpr u32 CHASE_EVERY = 60;
+u32 s_chasers[CHASE_MAX];
+
+bool is_player_unit(u32 u) {
+    if (u < 0x80000000u) return false;
+    for (int p = 0; p < s_players; p++)
+        if (s_team[p] == 0 && mem_read32(player_at(p)) == u) return true;
+    return false;
+}
+
+long long dist2(u32 a, u32 b) {
+    const long long dx = (s16)mem_read16(a + 8) - (s16)mem_read16(b + 8);
+    const long long dz = (s16)mem_read16(a + 12) - (s16)mem_read16(b + 12);
+    return dx * dx + dz * dz;
+}
+
+// Unit me's target becomes t, as a script sets it: +208 (GAME 800CB3E4) and +232 (800CB624), with their links.
+void set_target(CPU* c, u32 me, u32 t) {
+    RecFn first = rec_lookup(ra(0x800CB3E4u)), second = rec_lookup(ra(0x800CB624u));
+    if (!first || !second) return;
+    const CPU keep = *c;
+    c->r[4] = me; c->r[5] = t; c->r[29] -= 64;
+    first(c);
+    *c = keep;
+    c->r[4] = me; c->r[5] = t; c->r[29] -= 64;
+    second(c);
+    *c = keep;
+}
+
+// Every CHASE_EVERY steps, a chaser whose target is still a player's unit goes for another player's unit that is
+// at least a quarter nearer (so that it does not hesitate between two players about as near).
+void story_chasers(CPU* c) {
+    static u32 last;
+    if (!story() || s_players < 2) { for (u32& s : s_chasers) s = 0; return; }
+    const u32 now = mem_read32(ra(0x800BDF98u));
+    if (now - last < CHASE_EVERY && now >= last) return;
+    last = now;
+    for (u32& me : s_chasers) {
+        if (!me) continue;
+        const u32 t = mem_read32(me + 208);
+        if (!is_player_unit(t)) { me = 0; continue; }
+        const u32 best = nearest_player_unit(me);
+        if (!best || best == t || dist2(me, best) * 16 >= dist2(me, t) * 9) continue;
+        plog("coop: story, step %u: %08X now goes for %08X, the nearest player's unit, not %08X\n", now, me, best, t);
+        set_target(c, me, best);
+    }
+}
+}
+
+// Story mode, a mission script gives a unit its target (GAME 800DD2C0, the commands that go on at 800DD61C: patch at
+// 800DD620, a0 the unit, a1 the target, then 800CB3E4 and 800CB624 set +208 and +232). Command 92 asks for a unit of
+// the enemy teams (ENG 80077EFC), and for BOSS A NOVA's Megamech it gave player 1's unit each time until it died,
+// wherever the other players were. In co-op a player's unit as a target becomes the nearest player's unit, and the
+// unit is a chaser: story_chasers picks again as the players move, for a script that does not ask again.
+void coop_script_target(CPU* c) {
+    const u32 me = c->r[4], t = c->r[5];
+    if (s_players < 2 || !me || !is_player_unit(t)) return;
+    const u32 best = nearest_player_unit(me);
+    static u32 last_me, last;
+    if (best && best != t) {
+        if (me != last_me || best != last)
+            plog("coop: story, a script sends %08X for %08X, the nearest player's unit, not %08X\n", me, best, t);
+        c->r[5] = best;
+    }
+    last_me = me; last = best;
+    u32* slot = nullptr;
+    for (u32& s : s_chasers) {
+        if (s == me) return;
+        if (!s && !slot) slot = &s;
+    }
+    if (slot) *slot = me;
+}
+
+void coop_frame(CPU* c) {
+    story_buddies(c);
+    story_chasers(c);
     test_kill();
+    test_buddy(c);
     for (int p = 0; p < s_players; p++) {
         const u32 pl = player_at(p);
         if (mem_read32(pl) || team_players(s_team[p]) < 2 || mem_read32(pl + 20)) continue;
@@ -251,6 +523,9 @@ void coop_results() {
         plog("coop: player %d gets the end of battle message of team %d\n", p + 1, t + 1);
     }
 }
+
+// a co-op mission of the story: its first units are made as for one player (region_usa.inc, ENG 8006E230)
+bool coop_story() { return g_coop && story(); }
 
 // team t (index) or team (address) has no player of its own in this match
 bool coop_freed(u32 t) { return freed((int)t); }
@@ -315,9 +590,12 @@ void coop_menu_slot(CPU* c) {
     }
 }
 
-// the menus' frame: HOME forgets the co-op players
+// the menus' frame: HOME forgets the co-op players (Team Select's and the story's)
 void coop_menu() {
-    if (mem_read32(MNU_STATE) == 0) for (int& j : s_join) j = -1;
+    if (mem_read32(MNU_STATE) == 0) {
+        for (int& j : s_join) j = -1;
+        for (bool& b : s_story) b = false;
+    }
     if (s_menu_seen > 0) s_menu_seen--;
 }
 
@@ -327,3 +605,30 @@ bool coop_menu_legend() { return s_menu_seen > 0 && !netplay_active() && !g_six;
 
 // the team slot i's player joined in TEAM SELECT (-1: its own)
 int coop_menu_join(int i) { return i >= 0 && i < MAX && !netplay_active() ? s_join[i] : -1; }
+
+// Story mode's map and briefings (the overlay ROT), every frame: R1 on pad 2 to 4 joins player 1's team for the
+// missions to come, R1 again leaves it; a pad taken out leaves too. Returns whether the screen shows the legend (a
+// pad of players 2 to 4 is in), and in `joined` the pads that joined (bit i: pad i).
+bool coop_story_frame(u32* joined) {
+    *joined = 0;
+    if (netplay_active() || g_six) return false;
+    bool any = false;
+    for (int i = 1; i < MAX; i++) {
+        const PadState& d = g_pads[i];
+        const bool in = d.connected && game_pad(i) >= 0; // a controller the game does not see cannot join
+        const u16 b = in ? d.buttons : 0, was = s_story_was[i];
+        s_story_was[i] = b;
+        if (!in) {
+            if (s_story[i]) plog("coop: story, pad %d is out: leaves player 1's team\n", i + 1);
+            s_story[i] = false;
+            continue;
+        }
+        any = true;
+        if ((b & PAD_R1) && !(was & PAD_R1)) {
+            s_story[i] = !s_story[i];
+            plog("coop: story, pad %d %s player 1's team\n", i + 1, s_story[i] ? "joins" : "leaves");
+        }
+        if (s_story[i]) *joined |= 1u << i;
+    }
+    return any;
+}

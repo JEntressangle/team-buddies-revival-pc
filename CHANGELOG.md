@@ -19,8 +19,10 @@
   English, French and German one (SCES-01923).
 - **Co-op**: in Multiplayer, players 2 to 4 press R1 in Team Select to join another player's team, each with
   their own view, sharing the team's buddies (never the same one). The team they left can be a computer team, so
-  two players can take on three computer teams together. Offline, on the USA disc and the European English,
-  French and German one (SCES-01923).
+  two players can take on three computer teams together. In the story, players 2 to 4 press R1 on the map to
+  join player 1 for the missions to come; in a mission without a base, or whose base is destroyed at the start,
+  each gets a buddy of their own, and the enemies and the bosses go for the nearest player. Offline, on the USA
+  disc and the European English, French and German one (SCES-01923).
 
 ## 0.11.0 - 2026-12-08
 

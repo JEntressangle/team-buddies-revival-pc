@@ -86,9 +86,12 @@ F7 texture filtering, F8 true color, F9 online play, F10 frame rate (original / 
 Shift+F10 FPS counter, F11 or Alt+Enter fullscreen, F12 screenshot (`screenshots\`), hold Tab (or the key set for fast-forward) to fast-forward.
 Online, Shift+F1 to F4 are quick chat (below).
 
-## Co-op (offline Multiplayer)
+## Co-op (offline Multiplayer and story)
 
-Two to four players on one PC can play in the same team, each with their own view of the split screen.
+Two to four players on one PC can play in the same team, each with their own view of the split screen, in
+Multiplayer's battles and in the story's missions.
+
+In Multiplayer:
 
 - In *Team Select*, a player (2 to 4) presses R1 to join another player's team, without taking a team of their own
   first: *+P2* (or P3, P4) shows on that team's panel, and the left column shows R1's key over *COOP* while a second
@@ -101,8 +104,23 @@ Two to four players on one PC can play in the same team, each with their own vie
   a new buddy on the base's pad, and you take it as soon as it appears.
 - The team loses when it has no buddy left, as in the game; every player of the team gets the same YOU WIN or
   YOU LOSE. A player waiting for a buddy can still pause with Start.
-- The USA disc and the European English, French and German one (SCES-01923), offline only: online, each
-  machine's player has a team of their own.
+
+In the story:
+
+- On the map, players 2 to 4 press R1 to join player 1's team for the missions to come, and R1 again to leave.
+  The map shows R1's key right of BACK, with *COOP* under it, or the players who joined (*P2*, *P3*...).
+  Going back to the home menu forgets them, and a player whose controller is taken out leaves.
+  Without the game's multitap setting, the game sees two controllers only: one player can join (player 2).
+- A mission is the same as for one player: the same buddies at the start (the commando of the first world too)
+  and the same objectives. Progress and saves are player 1's.
+- A player who joined starts without a buddy of their own: they take a free one of the team (such as the
+  commando), or wait for one made on the base's pad as in Multiplayer. In a mission without a base, or whose base
+  is destroyed at the start, where nothing can be made, each of them gets a buddy beside player 1's once *GO!!* is
+  over.
+- The enemies and the bosses go for the nearest player, not always player 1.
+
+Both modes: the USA disc and the European English, French and German one (SCES-01923), offline only. Online,
+each machine's player has a team of their own.
 
 ## Online play (2-6 players)
 
