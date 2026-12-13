@@ -421,8 +421,86 @@ void coop_ray_target(CPU* c) {
     c->r[17] = best;
 }
 
+namespace {
+// The units a mission script gave a player's unit as their target (see coop_script_target), checked every
+// CHASE_EVERY steps.
+constexpr int CHASE_MAX = 16;
+constexpr u32 CHASE_EVERY = 60;
+u32 s_chasers[CHASE_MAX];
+
+bool is_player_unit(u32 u) {
+    if (u < 0x80000000u) return false;
+    for (int p = 0; p < s_players; p++)
+        if (s_team[p] == 0 && mem_read32(player_at(p)) == u) return true;
+    return false;
+}
+
+long long dist2(u32 a, u32 b) {
+    const long long dx = (s16)mem_read16(a + 8) - (s16)mem_read16(b + 8);
+    const long long dz = (s16)mem_read16(a + 12) - (s16)mem_read16(b + 12);
+    return dx * dx + dz * dz;
+}
+
+// Unit me's target becomes t, as a script sets it: +208 (GAME 800CB3E4) and +232 (800CB624), with their links.
+void set_target(CPU* c, u32 me, u32 t) {
+    RecFn first = rec_lookup(ra(0x800CB3E4u)), second = rec_lookup(ra(0x800CB624u));
+    if (!first || !second) return;
+    const CPU keep = *c;
+    c->r[4] = me; c->r[5] = t; c->r[29] -= 64;
+    first(c);
+    *c = keep;
+    c->r[4] = me; c->r[5] = t; c->r[29] -= 64;
+    second(c);
+    *c = keep;
+}
+
+// Every CHASE_EVERY steps, a chaser whose target is still a player's unit goes for another player's unit that is
+// at least a quarter nearer (so that it does not hesitate between two players about as near).
+void story_chasers(CPU* c) {
+    static u32 last;
+    if (!story() || s_players < 2) { for (u32& s : s_chasers) s = 0; return; }
+    const u32 now = mem_read32(ra(0x800BDF98u));
+    if (now - last < CHASE_EVERY && now >= last) return;
+    last = now;
+    for (u32& me : s_chasers) {
+        if (!me) continue;
+        const u32 t = mem_read32(me + 208);
+        if (!is_player_unit(t)) { me = 0; continue; }
+        const u32 best = nearest_player_unit(me);
+        if (!best || best == t || dist2(me, best) * 16 >= dist2(me, t) * 9) continue;
+        plog("coop: story, step %u: %08X now goes for %08X, the nearest player's unit, not %08X\n", now, me, best, t);
+        set_target(c, me, best);
+    }
+}
+}
+
+// Story mode, a mission script gives a unit its target (GAME 800DD2C0, the commands that go on at 800DD61C: patch at
+// 800DD620, a0 the unit, a1 the target, then 800CB3E4 and 800CB624 set +208 and +232). Command 92 asks for a unit of
+// the enemy teams (ENG 80077EFC), and for BOSS A NOVA's Megamech it gave player 1's unit each time until it died,
+// wherever the other players were. In co-op a player's unit as a target becomes the nearest player's unit, and the
+// unit is a chaser: story_chasers picks again as the players move, for a script that does not ask again.
+void coop_script_target(CPU* c) {
+    const u32 me = c->r[4], t = c->r[5];
+    if (s_players < 2 || !me || !is_player_unit(t)) return;
+    const u32 best = nearest_player_unit(me);
+    static u32 last_me, last;
+    if (best && best != t) {
+        if (me != last_me || best != last)
+            plog("coop: story, a script sends %08X for %08X, the nearest player's unit, not %08X\n", me, best, t);
+        c->r[5] = best;
+    }
+    last_me = me; last = best;
+    u32* slot = nullptr;
+    for (u32& s : s_chasers) {
+        if (s == me) return;
+        if (!s && !slot) slot = &s;
+    }
+    if (slot) *slot = me;
+}
+
 void coop_frame(CPU* c) {
     story_buddies(c);
+    story_chasers(c);
     test_kill();
     test_buddy(c);
     for (int p = 0; p < s_players; p++) {

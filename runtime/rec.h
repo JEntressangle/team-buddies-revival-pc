@@ -225,6 +225,7 @@ void coop_first_unit(CPU* c);
 void coop_first_units_made(CPU* c);
 void coop_target(CPU* c);
 void coop_ray_target(CPU* c);
+void coop_script_target(CPU* c);
 bool coop_freed(u32 t);
 bool coop_freed_team(u32 team);
 bool coop_taken(u32 unit, u32 player);

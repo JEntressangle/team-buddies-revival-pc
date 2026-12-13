@@ -208,6 +208,9 @@ static Patch k_patches[] = {
     {"GAME", 0x80102D88u, nullptr, "if (coop_story()) coop_target(c);"},
     // a weapon without a target of its own takes team 1's first unit (BOSS A NOVA's ray): the nearest player's
     {"GAME", 0x8010CF8Cu, nullptr, "if (coop_story()) coop_ray_target(c);"},
+    // a mission script gives a unit its target (a0 the unit, a1 the target; command 92 keeps the nearest unit it
+    // found at the time): a player's unit becomes the nearest player's, picked again as the players move (coop.cpp)
+    {"GAME", 0x800DF904u, nullptr, "if (coop_story()) coop_script_target(c);"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800CA1A4u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
