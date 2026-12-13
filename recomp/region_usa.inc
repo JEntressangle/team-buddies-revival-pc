@@ -199,6 +199,11 @@ static Patch k_patches[] = {
     // start (coop.cpp)
     {"ENG", 0x8006E3D8u, nullptr, "if (coop_story()) coop_first_unit(c);"},
     {"ENG", 0x8006E400u, nullptr, "if (coop_story() && !c->r[2]) coop_first_units_made(c);"},
+    // the scene that shows a new kind of buddy (camera mode 8, ENG 8009FA04): in a story battle (the setup's +18 is 0)
+    // a player's first unit (8006E6A4) or a unit a player's unit makes (80071530, the maker's player then steers it)
+    // whose kind has it (kind +68 bit 0); never in co-op, where the scene's camera got stuck once a teammate took a unit
+    {"ENG", 0x8006E6A4u, nullptr, "if (coop_story()) c->r[3] = 1;"},
+    {"ENG", 0x80071530u, nullptr, "if (coop_story()) c->r[2] = 1;"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
