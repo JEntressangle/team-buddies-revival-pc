@@ -658,10 +658,42 @@ bool too_big(const Vertex& a, const Vertex& b, const Vertex& c) { // the GPU dro
     return x1 - x0 >= 1024 || y1 - y0 >= 512;
 }
 
+struct ViewClip { int x1, y1, x2, y2; }; // inclusive, like the GPU's drawing area
+
+// The split screen's views: the clip rectangles (B's VRAM coordinates) of at least two on-screen views, each an
+// eighth of the display or more; empty when the frame is not split
+std::vector<ViewClip> split_views(const Frame& B) {
+    std::vector<ViewClip> v;
+    const int most = B.dw * B.dh;
+    for (const Prim& p : B.prims) {
+        if (!p.on_screen || p.kind == K_FILL) continue;
+        const ViewClip c{p.st.clip_x1, p.st.clip_y1, p.st.clip_x2, p.st.clip_y2};
+        const int area = (c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1);
+        if (area * 8 < most || area >= most) continue;
+        bool seen = false;
+        for (const ViewClip& o : v) seen |= o.x1 == c.x1 && o.y1 == c.y1 && o.x2 == c.x2 && o.y2 == c.y2;
+        if (!seen) v.push_back(c);
+    }
+    if (v.size() < 2) v.clear();
+    return v;
+}
+
+// A plain opaque rectangle or fill over the whole display: the clear of a frame (with three players the game blanks
+// the screen so that the fourth quarter stays black)
+bool clears_display(const Prim& p, const Frame& B) {
+    if (p.kind != K_RECT && p.kind != K_FILL) return false;
+    if (p.kind == K_RECT && (p.flags & (PF_TEXTURED | PF_SEMI))) return false;
+    return p.v[0].x <= B.ox && p.v[0].y <= B.oy && p.v[0].x + p.w >= B.ox + B.dw && p.v[0].y + p.h >= B.oy + B.dh;
+}
+
 // frame B, each vertex moved back towards where it was in A (the frame before B) by (1 - t) (see displacements),
 // drawn into the display area of the newest frame
 void draw(const Frame& A, const Frame& B, float t) {
     const int dx = s_cur.ox - B.ox, dy = s_cur.oy - B.oy; // B's buffer -> the one on screen
+    // In a split screen, a clear of the whole display is drawn only outside the views. In-between frames start from
+    // the newest frame, and moved polygons can leave hairline gaps between them: without a clear those show that
+    // frame, but over a redrawn clear they showed as black specks all over the ground (three players).
+    const std::vector<ViewClip> views = split_views(B);
     const float back = 1 - t;
     const float tc = std::min(t, 1.0f); // colours never go past B's
     // t above 1 (low latency): each vertex moves on past B along its motion, AHEAD_MOST native pixels at most
@@ -693,6 +725,30 @@ void draw(const Frame& A, const Frame& B, float t) {
         GpuDrawState st = b.st; // the clip rectangle moves along to the buffer on screen
         st.clip_x1 = (s16)(st.clip_x1 + dx); st.clip_x2 = (s16)(st.clip_x2 + dx);
         st.clip_y1 = (s16)(st.clip_y1 + dy); st.clip_y2 = (s16)(st.clip_y2 + dy);
+        if (!views.empty() && clears_display(b, B)) {
+            // the clear's rectangle cut along the views' edges; the cells no view covers are drawn
+            std::vector<int> xs = {b.v[0].x, b.v[0].x + b.w}, ys = {b.v[0].y, b.v[0].y + b.h};
+            for (const ViewClip& c : views) {
+                xs.push_back(c.x1); xs.push_back(c.x2 + 1);
+                ys.push_back(c.y1); ys.push_back(c.y2 + 1);
+            }
+            for (auto* cuts : {&xs, &ys}) {
+                std::sort(cuts->begin(), cuts->end());
+                cuts->erase(std::unique(cuts->begin(), cuts->end()), cuts->end());
+            }
+            for (size_t j = 0; j + 1 < ys.size(); j++)
+                for (size_t i = 0; i + 1 < xs.size(); i++) {
+                    const int x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1];
+                    if (x0 < b.v[0].x || x1 > b.v[0].x + b.w || y0 < b.v[0].y || y1 > b.v[0].y + b.h) continue;
+                    bool covered = false;
+                    for (const ViewClip& c : views) covered |= x0 >= c.x1 && x1 <= c.x2 + 1 && y0 >= c.y1 && y1 <= c.y2 + 1;
+                    if (covered) continue;
+                    if (b.kind == K_FILL) g_renderer->interp_fill(x0 + dx, y0 + dy, x1 - x0, y1 - y0, b.color);
+                    else g_renderer->interp_rect((float)(x0 + dx), (float)(y0 + dy), x1 - x0, y1 - y0, (u8)b.color, (u8)(b.color >> 8),
+                                                 (u8)(b.color >> 16), 0, 0, b.flags, st, false, false);
+                }
+            continue;
+        }
         switch (b.kind) {
         case K_POLY: {
             VertexF v[4];

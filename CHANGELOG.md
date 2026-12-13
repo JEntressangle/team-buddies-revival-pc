@@ -24,6 +24,10 @@
   each gets a buddy of their own, and the enemies and the bosses go for the nearest player. Offline, on the USA
   disc and the European English, French and German one (SCES-01923).
 
+### Fixed
+- With 3 players in split screen and in-between frames on (frame_rate 60 or more), small black squares no longer
+  flicker all over the ground.
+
 ## 0.11.0 - 2026-12-08
 
 ### Added
