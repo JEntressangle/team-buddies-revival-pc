@@ -124,6 +124,7 @@ void settings_load(const std::string& path) {
     if (kv.count("update_skip")) s.update_skip = kv["update_skip"];
     B("discord_presence", s.discord);
     B("unlock_all", s.unlock_all);
+    B("random_colours", s.random_colours);
     if (kv.count("button_icons")) {
         const std::string& v = kv["button_icons"];
         s.button_icons = v == "playstation" ? 1 : v == "xbox" ? 2 : v == "keyboard" ? 3 : 0;
@@ -245,6 +246,8 @@ bool settings_save(const std::string& path) {
         f << "discord_presence = " << b(s.discord) << "\n";
         f << "; multiplayer: every battle, toy set and option to pick, whatever your story (online always has them all)\n";
         f << "unlock_all = " << b(s.unlock_all) << "\n";
+        f << "; the story's missions: the other teams get colours drawn for every mission (online: the host's)\n";
+        f << "random_colours = " << b(s.random_colours) << "\n";
         f << "; button prompts: auto (follow the device in use), playstation, xbox or keyboard\n";
         f << "button_icons = " << (s.button_icons == 1 ? "playstation" : s.button_icons == 2 ? "xbox" : s.button_icons == 3 ? "keyboard" : "auto") << "\n";
         f << "; online play (F9): last address joined and the UDP port\n";
