@@ -117,6 +117,7 @@ In the story:
   commando), or wait for one made on the base's pad as in Multiplayer. In a mission without a base, or whose base
   is destroyed at the start, where nothing can be made, each of them gets a buddy beside player 1's once *GO!!* is
   over.
+- The enemies and the bosses go for the nearest player, not always player 1.
 
 Both modes: the USA disc and the European English, French and German one (SCES-01923), offline only. Online,
 each machine's player has a team of their own.
