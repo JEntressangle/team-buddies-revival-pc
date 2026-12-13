@@ -273,9 +273,10 @@ const u32 DIGITS_BIG = ra(0x801630D0u), DIGITS_SMALL = ra(0x80163238u); // the H
 bool s_hud2;          // this list's HUD is drawn the 2-player way
 Box s_icon[4];        // the ammo and health pictures of this list (as the game put them): where their numbers begin
 int s_icons;
-Box s_cap;            // a capsule of this list (as the game put it), for the gauges: one capsule per unit of the team
-bool s_cap_on;
-int s_cap_left = 0x7FFF; // the leftmost capsule's x the small HUD had: the row starts there, each capsule twice as far
+bool s_cap_on;        // this list has a capsule: one per unit of the team, a quad (full health) or two (a unit that
+                      // was hit: the empty top, then the red rest, its texture lower down)
+int s_cap_left = 0x7FFF, s_cap_top = 0x7FFF; // the small HUD's row of capsules (its leftmost x, its top): the row starts
+                      // where the 2-player HUD has it, each part twice as far from them
 
 inline const u8* glyph(u32 table, int g) { return g_ram + (table & 0x1FFFFF) + g * 8; }
 
@@ -347,13 +348,15 @@ void hud_2p(u32 addr, u32* w, u32 n) {
         if (wide == 15 && page == 0x0C && (uv == 96u << 8 || uv == (96u << 8 | 64))) { // health, ammo
             if (!shadow && s_icons < 4) s_icon[s_icons++] = b;
             doubled(w, b, b.x0 + (shadow ? 11 : 0), b.y0 - (shadow ? 4 : 6));
-        } else if (wide == 15 && page == 0x0B && uv == (64u << 8 | 192)) { // a capsule (a unit of the team)
-            s_cap = b, s_cap_on = true;
+        } else if (wide == 15 && page == 0x0B && (uv & 0xFF) == 192 && (uv >> 8) >= 64 && (uv >> 8) < 96) { // a capsule's part
+            s_cap_on = true;
             s_cap_left = std::min(s_cap_left, b.x0);
-            doubled(w, b, cx + 2 * (b.x0 - s_cap_left), b.y0);
+            if (uv == (64u << 8 | 192)) s_cap_top = std::min(s_cap_top, b.y0); // the top part
+            const int top = std::min(s_cap_top, b.y0);
+            doubled(w, b, cx + 2 * (b.x0 - s_cap_left), top + 2 * (b.y0 - top));
         } else if (wide <= 15 && b.y1 - b.y0 == 3 && page == 0x0B && uv == (127u << 8 | 234) && s_cap_on) {
             // a capsule's gauge, below it (its texture upside down)
-            doubled(w, b, cx + 2 * (b.x0 - s_cap_left), s_cap.y0 + 2 * (b.y0 - s_cap.y0));
+            doubled(w, b, cx + 2 * (b.x0 - s_cap_left), s_cap_top + 2 * (b.y0 - s_cap_top));
         }
         return;
     }
@@ -656,7 +659,7 @@ void online_view_reset() {
     s_local = s_first = 0;
     s_timer_from = s_timer_x = 0;
     s_hud2 = s_cap_on = false;
-    s_cap_left = 0x7FFF;
+    s_cap_left = s_cap_top = 0x7FFF;
     s_icons = 0;
     s_radar = Box{};
     s_radar_on = false;
