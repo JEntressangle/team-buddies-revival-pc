@@ -374,6 +374,53 @@ void story_buddies(CPU* c) {
 }
 }
 
+// The unit of the players of team 1 nearest to unit me (x and z), 0 if none of them has one. A dying unit (+668 set,
+// or +264 & 0x300, as the game's own search ENG 8007802C skips it) stays its player's for a while: it does not count.
+static u32 nearest_player_unit(u32 me) {
+    u32 best = 0;
+    long long best_d = 0;
+    for (int p = 0; p < s_players; p++) {
+        const u32 u = mem_read32(player_at(p));
+        if (s_team[p] != 0 || u < 0x80000000u) continue;
+        if (mem_read16(u + 668) || (mem_read32(u + 264) & 0x300u)) continue;
+        const long long dx = (s16)mem_read16(u + 8) - (s16)mem_read16(me + 8);
+        const long long dz = (s16)mem_read16(u + 12) - (s16)mem_read16(me + 12);
+        const long long d = dx * dx + dz * dz;
+        if (!best || d < best_d) { best = u; best_d = d; }
+    }
+    return best;
+}
+
+// Story mode, an enemy's target (GAME 80100AB0, patch at 80100AD0): the game gives the first unit of a group that no
+// player steers (t0, from 80100A58) team 1's +28 as the unit to go for (a3, its position at +8: s16 x, y, z), the
+// one its player steers; in co-op that is whichever player of the team took a unit last, so a boss went for one
+// player until that one's unit died. In co-op it goes for the nearest of the players' units.
+void coop_target(CPU* c) {
+    const u32 me = c->r[8];
+    if (!me || s_players < 2) return;
+    const u32 best = nearest_player_unit(me);
+    if (!best) return;
+    static u32 last_me, last;
+    if (best != c->r[7] && (me != last_me || best != last))
+        plog("coop: story, %08X goes for %08X, the nearest player's unit, not %08X\n", me, best, c->r[7]);
+    last_me = me; last = best;
+    c->r[7] = best;
+}
+
+// Story mode, the target of a weapon that finds none of its own (GAME 80106098 -> 8010ACCC, patch at 8010ACD8: BOSS A
+// NOVA's ray): the game takes team 1's first unit (+56, s1), the first player's, and fires if it is in range and in
+// front; in co-op the ray went for player 1 wherever the boss was. It takes the nearest of the players' units.
+void coop_ray_target(CPU* c) {
+    if (s_players < 2) return;
+    const u32 best = nearest_player_unit(c->r[4]);
+    if (!best) return;
+    static u32 last;
+    if (best != c->r[17] && best != last)
+        plog("coop: story, %08X fires at %08X, the nearest player's unit, not %08X\n", c->r[4], best, c->r[17]);
+    last = best;
+    c->r[17] = best;
+}
+
 void coop_frame(CPU* c) {
     story_buddies(c);
     test_kill();

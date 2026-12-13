@@ -204,6 +204,10 @@ static Patch k_patches[] = {
     // whose kind has it (kind +68 bit 0); never in co-op, where the scene's camera got stuck once a teammate took a unit
     {"ENG", 0x8006E6A4u, nullptr, "if (coop_story()) c->r[3] = 1;"},
     {"ENG", 0x80071530u, nullptr, "if (coop_story()) c->r[2] = 1;"},
+    // an enemy group's target, team 1's +28 (the unit its player steers): in co-op the nearest player's (coop.cpp)
+    {"GAME", 0x80100AD0u, nullptr, "if (coop_story()) coop_target(c);"},
+    // a weapon without a target of its own takes team 1's first unit (BOSS A NOVA's ray): the nearest player's
+    {"GAME", 0x8010ACD8u, nullptr, "if (coop_story()) coop_ray_target(c);"},
     // TEAM SELECT, a player's slot (a1 1 to 3, s0 the slot, v1 its state, s2 its pad's buttons): R1 joins a team
     {"MNU", 0x800C7E90u, nullptr, "coop_menu_slot(c);"},
     // a Death Match ends when the players' teams (teams below the human count, a0) have no unit left: a team left
