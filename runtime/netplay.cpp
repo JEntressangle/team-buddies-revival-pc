@@ -94,7 +94,7 @@ const u32 MAGIC = 0x504E4254; // "TBNP"
 // 16: the match server as input referee (ref_sync)
 // 17: Battle Hill's map variant redrawn, and with 3 or 4 players too (six.cpp: variant)
 // 18: computer teams online: the host's SQUARE in TEAM SELECT, and a player who left (online_menu.cpp: Flow::cpu)
-const u16 PROTO = 21; // 4: the frames of a load take no input (netplay_sync);
+const u16 PROTO = 22; // 4: the frames of a load take no input (netplay_sync);
                       // 5: views 3 and 4 take no time (online_view.cpp);
                       // 6: up to six players (six.cpp); 7: the teams' bases drawn for every battle (six.cpp: bases_online)
                       // 8: 5 or 6 players: more land on Chocks Wahay! (six.cpp: six_more_land)
@@ -109,6 +109,7 @@ const u16 PROTO = 21; // 4: the frames of a load take no input (netplay_sync);
                       // 19: the host's BATTLE TOYS presets for everyone (Welcome: toys, Ready: toys, Start: toys)
                       // 20: BATTLE LIMIT's INFINITE in BATTLE SELECT (region_usa.inc)
                       // 21: BATTLE SELECT's STRENGTH row, every team's stars (online_menu.cpp: flow_strength)
+                      // 22: the host's team_colours_contrast for everyone (Welcome: contrast; team_colours.cpp)
 const double SIX_CPI = 1.0; // 5-6 players: the session's CPU, cycles per instruction (the console: 2; 1.5 can hang a load)
 const int DEFAULT_PORT = 7845;
 const int MAX_PLAYERS = 6;   // 5 and 6: g_six, a second multitap in port 2 (six.cpp, sio.cpp)
@@ -137,7 +138,7 @@ struct Hdr { u32 magic; u8 type; };
 struct Hello { Hdr h; u16 proto; u64 build, disc; u32 t; u32 id; NetAddr lan; };
 // toys: the host's BATTLE TOYS presets (bt_net_blob), toys_len bytes of it sent
 struct Welcome {
-    Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog;
+    Hdr h; u16 proto; u8 widescreen; double cpi; u32 t_echo; u8 slot; u8 analog, contrast;
     u16 toys_len; u8 toys[TOYS_BYTES];
 };
 struct Reject { Hdr h; char reason[120]; };
@@ -256,7 +257,7 @@ u8 s_deaf_rep[MAX_PLAYERS];     // the host: what each client said about the pla
 u32 s_deaf_at = 0;              // ... the first of it came, at this time; 0: nothing to decide)
 bool s_deaf_held = false;       // ... a tie keeps it gathering (logged once)
 u32 s_drop_at[MAX_PLAYERS], s_bye_at[MAX_PLAYERS]; // when it was dropped; when it was last told so
-double s_saved_cpi; bool s_saved_widescreen, s_saved_multitap, s_saved_analog;
+double s_saved_cpi; bool s_saved_widescreen, s_saved_multitap, s_saved_analog, s_saved_contrast;
 std::atomic<bool> s_upnp_done{false};
 std::mutex s_upnp_mx;          // s_upnp_info, s_upnp_gen and s_upnp_port: the UPnP thread writes, the main thread reads
 std::condition_variable& s_upnp_cv = *new std::condition_variable; // wakes a waiting renewal (never destroyed: the
@@ -281,12 +282,13 @@ bool s_listed = false;         // --listed: the room is one the server's room li
 double s_snap_cpi = 2.0;
 bool s_snap_widescreen = false;
 bool s_snap_analog = true;
+bool s_snap_contrast = false;
 std::vector<u8> s_snap_card[2];
 std::vector<u8> s_snap_toys;    // its BATTLE TOYS presets (bt_net_blob)
 // the session's settings (the host's) and, on a client, the host's memory cards: put in by the soft reset
 // toys: the host's BATTLE TOYS presets (bt_net_session), else none
-struct SessionSettings { double cpi; bool widescreen, multitap, analog, toys; };
-SessionSettings s_session = {2.0, false, false, true, false};
+struct SessionSettings { double cpi; bool widescreen, multitap, analog, toys, contrast; };
+SessionSettings s_session = {2.0, false, false, true, false, false};
 std::vector<u8> s_rx_cards;
 bool s_pending_start = false;   // the lobby is done: the next soft reset begins the session
 // the session's first frames, power-on to BATTLE SELECT: every machine runs them by itself as fast as it can, unseen
@@ -968,12 +970,13 @@ int delay_for_rtt(u32 rtt) {
 }
 
 // the session's settings in place of this machine's (saved once, however many sessions follow)
-void apply_session_settings(double cpi, bool widescreen, bool multitap, bool analog) {
+void apply_session_settings(double cpi, bool widescreen, bool multitap, bool analog, bool contrast) {
     if (!s_settings_applied) {
         s_saved_cpi = g_settings.cpu_cpi;
         s_saved_widescreen = g_settings.widescreen;
         s_saved_multitap = g_settings.multitap;
         s_saved_analog = g_settings.analog_stick;
+        s_saved_contrast = g_settings.team_colours_contrast;
         s_settings_applied = true;
     }
     g_settings.cpu_cpi = cpi;
@@ -981,6 +984,7 @@ void apply_session_settings(double cpi, bool widescreen, bool multitap, bool ana
     g_gpu_widescreen_hack = widescreen;
     g_settings.multitap = multitap; // 2 players: one per port; 3-4: all in a multitap in port 1
     g_settings.analog_stick = analog; // every machine emulates the same pad (digital or analog)
+    g_settings.team_colours_contrast = contrast; // the same palettes everywhere: the game reads them back into RAM
 }
 void restore_settings() {
     if (!s_settings_applied) return;
@@ -989,6 +993,7 @@ void restore_settings() {
     g_gpu_widescreen_hack = s_saved_widescreen;
     g_settings.multitap = s_saved_multitap;
     g_settings.analog_stick = s_saved_analog;
+    g_settings.team_colours_contrast = s_saved_contrast;
     s_settings_applied = false;
 }
 
@@ -1010,6 +1015,7 @@ void welcome(const sockaddr_in& to, u32 t_echo, int slot) {
     w.cpi = s_snap_cpi;
     w.widescreen = s_snap_widescreen;
     w.analog = s_snap_analog;
+    w.contrast = s_snap_contrast;
     w.t_echo = t_echo;
     w.slot = (u8)slot;
     w.toys_len = (u16)std::min<size_t>(s_snap_toys.size(), sizeof w.toys);
@@ -1276,7 +1282,7 @@ bool host_session(int port, int forced_delay, u64 disc) {
             plog("netplay: player %d could not read your BATTLE TOYS presets\n", k + 1);
         }
     // the host's own, as its players got them
-    s_session = {s_snap_cpi, s_snap_widescreen, s_players >= 3, s_snap_analog, toys_on};
+    s_session = {s_snap_cpi, s_snap_widescreen, s_players >= 3, s_snap_analog, toys_on, s_snap_contrast};
     init_hdr(s_start_pkt, P_START);
     s_start_pkt.delay = (u8)s_delay;
     s_start_pkt.players = (u8)s_players;
@@ -1368,7 +1374,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     int phase = 0, welcomes = 0, missing = CHUNKS;
     u32 best = 0xFFFFFFFF, t0 = now_ms(), last_send = 0, last_punch = 0, last_rx = now_ms(), last_hello = 0;
     double cpi = 2.0;
-    bool widescreen = false, analog = true, started = false;
+    bool widescreen = false, analog = true, contrast = false, started = false;
     std::vector<u8> toys_got;   // the host's presets, as the last WELCOME had them
     u64 toys = 0;               // ... as this machine read them (bt_net_take)
     bool toys_read = false;
@@ -1528,6 +1534,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
                 cpi = w.cpi;
                 widescreen = w.widescreen != 0;
                 analog = w.analog != 0;
+                contrast = w.contrast != 0;
                 // the host's presets: read once (again only if they differ: every WELCOME has the same)
                 const size_t tl = std::min<size_t>({w.toys_len, sizeof w.toys, n - offsetof(Welcome, toys)});
                 if (!toys_read || toys_got.size() != tl || !std::equal(toys_got.begin(), toys_got.end(), w.toys)) {
@@ -1624,7 +1631,7 @@ bool join_session(const std::string& target, int forced_delay, u64 disc) {
     for (int j = 1; j < s_players; j++)
         if (j != s_slot) plog("netplay: player %d: %s\n", j + 1, relayed(s_slot, j) ? "relayed through the host" : addr_str(s_to[j]).c_str());
     for (int j = 0; j < s_players; j++) if (s_has_to[j] && virt_slot(s_to[j]) >= 0) s_mm.relayed = true;
-    s_session = {cpi, widescreen, st.multitap != 0, analog, st.toys != 0};
+    s_session = {cpi, widescreen, st.multitap != 0, analog, st.toys != 0, contrast};
     s_rx_cards = img;
     return true;
 }
@@ -2700,6 +2707,7 @@ static void start_lobby(const Plan& p) {
     s_snap_cpi = s_settings_applied ? s_saved_cpi : g_settings.cpu_cpi;
     s_snap_widescreen = s_settings_applied ? s_saved_widescreen : g_settings.widescreen;
     s_snap_analog = s_settings_applied ? s_saved_analog : g_settings.analog_stick;
+    s_snap_contrast = s_settings_applied ? s_saved_contrast : g_settings.team_colours_contrast;
     for (int k = 0; k < 2; k++) s_snap_card[k] = card_image(k);
     s_snap_toys = bt_net_blob(); // this machine's own presets, whatever a session before left in use
     s_cancel = false;
@@ -2801,7 +2809,7 @@ void netplay_machine_reset() {
         // so the session's CPU runs at SIX_CPI cycles per instruction, whatever the host's setting. Every machine works
         // it out from the number of players alone; cpi() only multiplies or divides by it
         const double cpi = s_players >= 5 ? SIX_CPI : s_session.cpi;
-        apply_session_settings(cpi, s_session.widescreen, s_session.multitap, s_session.analog);
+        apply_session_settings(cpi, s_session.widescreen, s_session.multitap, s_session.analog, s_session.contrast);
         six_session(s_players);
         bt_net_session(s_session.toys);
         if (s_players >= 5) plog("six: CPU %.3g cycles per instruction (the host's setting %.3g)\n", cpi, s_session.cpi);

@@ -513,6 +513,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES,
     ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_UNLOCK_ALL, ID_RANDOM_COLOURS,
+    ID_TEAM_COLOURS,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_BIND_DEV = 90, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -893,7 +894,7 @@ static void reset_tab() {
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.volume = d.volume;
         s.check_updates = d.check_updates; s.discord = d.discord; s.unlock_all = d.unlock_all;
-        s.random_colours = d.random_colours; break;
+        s.random_colours = d.random_colours; s.team_colours_contrast = d.team_colours_contrast; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.multitap = d.multitap; s.analog_stick = d.analog_stick; break;
     case 4: s.bind = d.bind; break;
     }
@@ -1134,7 +1135,7 @@ static void page_settings() {
     fill({ix + 8, ty + 45, iw - 16, 3}, col::primary, 1.5f);
 
     bool hw = s.renderer == 1;
-    s_rows = s_tab == 0 ? 8 : s_tab == 1 || s_tab == 2 ? 7 : 6; // Graphics has 8 rows, Display and Game 7
+    s_rows = s_tab == 0 || s_tab == 2 ? 8 : s_tab == 1 ? 7 : 6; // Graphics and Game have 8 rows, Display 7
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1335,6 +1336,11 @@ static void page_settings() {
                    row(6, L"Random enemy colours",
                        L"In the story's missions, the other teams get new colours for every mission", 52),
                    s.random_colours))
+            save();
+        if (toggle(ID_TEAM_COLOURS,
+                   row(7, L"Clearer team colours",
+                       L"Green and pink teams stand out from yellow and red (online: the host's)", 52),
+                   s.team_colours_contrast))
             save();
         break;
     }

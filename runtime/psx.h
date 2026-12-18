@@ -223,6 +223,8 @@ void bt_net_end();                           // this machine's own presets again
 void cd_get_audio(s16* out, int frames);   // CD-DA / XA output at 44.1 kHz, stereo
 // an upload as the renderer should draw it (Four Fords' loading picture in place of Quarry's, else data itself)
 const u16* extra_loading(int x, int y, int w, int h, const u16* data);
+// team_colours_contrast: the team palettes in an upload (16 wide) get their new green and pink (team_colours.cpp)
+void team_colours_upload(int w, int h, u16* data);
 
 // ------------------------------------------------------------------ spu
 void spu_init();

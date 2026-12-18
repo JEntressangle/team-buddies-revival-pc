@@ -577,6 +577,8 @@ static void exec_command() {
 static void finish_upload() {
     s_upload = false;
     if (gpu_tracing()) plog("  write %d,%d %dx%d\n", s_up_x, s_up_y, s_up_w, s_up_h);
+    // the team palettes' green and pink (team_colours.cpp), for the shared VRAM too: the game reads them back
+    team_colours_upload(s_up_w, s_up_h, s_up_buf.data());
     shared_write(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data());
     // what the renderer draws may differ (cdrom.cpp: Four Fords' loading picture); the shared VRAM has the game's
     g_renderer->vram_write(s_up_x, s_up_y, s_up_w, s_up_h, extra_loading(s_up_x, s_up_y, s_up_w, s_up_h, s_up_buf.data()), st);
