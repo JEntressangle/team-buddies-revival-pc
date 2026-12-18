@@ -71,6 +71,8 @@ struct Settings {
     bool discord = true;       // Discord Rich Presence: what you're playing shows on your Discord profile
     bool unlock_all = false;   // MULTIPLAYER's BATTLE SELECT offers every battle, toy set and option, whatever the
                                // story (online always does)
+    bool random_colours = false; // the story's missions: the other teams get colours drawn for every mission
+                                 // (story_colours.cpp; online the host's)
     int log_level = 1;
     int button_icons = 0;      // 0 = follow the input device, 1 = PlayStation, 2 = Xbox, 3 = keyboard
     std::string online_address;  // last host joined (F9 dialog)

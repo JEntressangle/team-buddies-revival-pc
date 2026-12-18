@@ -512,7 +512,7 @@ enum Ids { // widget ids (segmented buttons use id*32+segment, keep these below 
     ID_RENDERER = 40, ID_SCALE, ID_TRUECOLOR, ID_TEXFILTER, ID_VSYNC, ID_FRAMERATE, ID_AA, ID_HDTEXT, ID_RECOMMEND,
     ID_AICLEAR = 49,
     ID_DISPLAY = 50, ID_WINSIZE, ID_ASPECT, ID_SCALING, ID_WIDESCREEN, ID_SHOWFPS, ID_FSRES,
-    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_UNLOCK_ALL,
+    ID_SKIPINTRO = 60, ID_CPU, ID_VOLUME, ID_MULTITAP, ID_DISCORD, ID_SMOOTH, ID_UNLOCK_ALL, ID_RANDOM_COLOURS,
     ID_ICONS = 70, ID_VIBRATION, ID_ANALOG,
     ID_UPDATE = 80, ID_UPDATE_AUTO, ID_UPDATE_PAGE, ID_UPDATE_BAR,
     ID_BIND_DEV = 90, ID_BIND = 100, // ID_BIND + action * 8 + 0/1: key slots, 2/3: their clear buttons, 4: controller
@@ -892,7 +892,8 @@ static void reset_tab() {
     case 1: s.display = d.display; s.window_w = d.window_w; s.window_h = d.window_h; s.fullscreen_w = d.fullscreen_w; s.fullscreen_h = d.fullscreen_h; s.aspect = d.aspect; s.bilinear = d.bilinear; s.widescreen = d.widescreen; s.vsync = d.vsync; s.show_fps = d.show_fps; break;
     case 2: // CPU speed and smooth sound are set in the ini only, so Reset leaves them
         s.skip_intro = d.skip_intro; s.volume = d.volume;
-        s.check_updates = d.check_updates; s.discord = d.discord; s.unlock_all = d.unlock_all; break;
+        s.check_updates = d.check_updates; s.discord = d.discord; s.unlock_all = d.unlock_all;
+        s.random_colours = d.random_colours; break;
     case 3: s.button_icons = d.button_icons; s.vibration = d.vibration; s.multitap = d.multitap; s.analog_stick = d.analog_stick; break;
     case 4: s.bind = d.bind; break;
     }
@@ -1133,7 +1134,7 @@ static void page_settings() {
     fill({ix + 8, ty + 45, iw - 16, 3}, col::primary, 1.5f);
 
     bool hw = s.renderer == 1;
-    s_rows = s_tab == 0 ? 8 : s_tab == 1 ? 7 : 6; // Graphics has 8 rows, Display 7
+    s_rows = s_tab == 0 ? 8 : s_tab == 1 || s_tab == 2 ? 7 : 6; // Graphics has 8 rows, Display and Game 7
     switch (s_tab) {
     case 0: {
         std::vector<std::wstring> ren = {L"Hardware", L"Software"};
@@ -1329,6 +1330,11 @@ static void page_settings() {
                    row(5, L"Unlock everything",
                        L"Every battle, Battle Toys set and option in Multiplayer, whatever your story", 52),
                    s.unlock_all))
+            save();
+        if (toggle(ID_RANDOM_COLOURS,
+                   row(6, L"Random enemy colours",
+                       L"In the story's missions, the other teams get new colours for every mission", 52),
+                   s.random_colours))
             save();
         break;
     }

@@ -232,6 +232,8 @@ bool coop_taken(u32 unit, u32 player);
 u32 coop_free(u32 player, u32 unit);
 u32 coop_owner(u32 team, u32 player, u32 owner);
 u32 coop_next(u32 dying, u32 next, u32 player);
+// the story's missions: the other teams' colours drawn for every mission (story_colours.cpp, random_colours)
+void story_colours(CPU* c);
 // online, every battle: the teams' bases in a drawn order (six.cpp); called from the recompiler's patches only while
 // netplay_active()
 bool netplay_active();
