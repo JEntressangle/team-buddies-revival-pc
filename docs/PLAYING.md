@@ -60,7 +60,7 @@ The launcher's Settings page writes these; the file can also be edited by hand.
 | `vibration` | controller rumble |
 | `analog_stick` | `true` / `false`: the controller works as a DualShock in analog mode, so the left stick walks in any direction (default `true`); `false`: 8 directions, the stick works like the d-pad. Online the host's setting counts for every player |
 | `skip_intro` | tap Start through the logos, intro movies and title at boot |
-| `fast_loading` | `true` / `false`: loading screens run as fast as the PC allows, online too (default `true`) |
+| `fast_loading` | `true` / `false`: loading screens run as fast as the PC allows, online too (default `true`); offline, a story mission's goals stay on screen for 6 seconds first |
 | `check_updates` | `true` / `false`: the launcher asks GitHub for a newer release when it opens; "Update now" installs a signed one and keeps settings and saves |
 | `discord_presence` | `true` / `false`: Discord shows that you're playing and where (menus, story map, battle, a movie); needs the Discord app running on the same PC |
 | `unlock_all` | `true` / `false` (default): Multiplayer's Battle menu offers every battle, Battle Toys set and option, whatever your story has opened (online always does); your save doesn't change |
