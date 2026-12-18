@@ -15,6 +15,10 @@
   new colours every time a mission starts, never yours (the game always made them yellow, or blue when you are
   yellow). The USA disc and
   the European English, French and German one (SCES-01923).
+- **Clearer team colours**: a new switch on the launcher's Game tab gives the green team the deeper green of
+  its Team Select picture and the pink team a pale pink: in battle the game's olive green looked like the yellow
+  team, and its salmon pink like the red one. Buddies, bases and flags change, each shade keeping its lightness;
+  Team Select's pictures stay as they are. Online, everyone sees the host's choice.
 - **Infinite battles**: Battle Limit in the Battle menu now offers Infinite, the game's hidden setting, after Long
   (or after the Points ones): no time limit and no score limit. It is kept for the next battle like the others.
   The USA disc and the European English, French and German one (SCES-01923).
