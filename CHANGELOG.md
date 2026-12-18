@@ -28,6 +28,10 @@
   each gets a buddy of their own, and the enemies and the bosses go for the nearest player. Offline, on the USA
   disc and the European English, French and German one (SCES-01923).
 
+### Changed
+- A story mission's goals (its name, what to do) now stay on screen for 6 seconds while it loads, instead of
+  going by in about a second with fast loading. The rest of the load stays fast. Offline only.
+
 ### Fixed
 - With 3 players in split screen and in-between frames on (frame_rate 60 or more), small black squares no longer
   flicker all over the ground.

@@ -124,6 +124,7 @@ struct DisplayInfo {
     bool interlaced;
 };
 DisplayInfo gpu_display();
+bool story_mission();                 // the match setup is a story mission's (story_colours.cpp)
 extern bool g_gpu_widescreen_hack;
 extern int g_gpu_widescreen_q16;
 extern bool g_wide2d;                  // widescreen 2D (gpu.cpp): gte.cpp marks the screen positions it projects

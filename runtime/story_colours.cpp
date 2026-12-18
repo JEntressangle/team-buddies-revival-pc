@@ -38,6 +38,9 @@ u32 seed() {
 
 } // namespace
 
+// a story mission is set up (or loading): the match setup's +28
+bool story_mission() { return mem_read32(CFG + 28) != 0; }
+
 // ENG 800A44C0, a level's teams from the match setup
 void story_colours(CPU*) {
     if (!g_settings.random_colours || !mem_read32(CFG + 28)) return;

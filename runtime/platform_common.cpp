@@ -269,6 +269,12 @@ static bool s_loading;
 static bool s_load_sound; // the game made an audible sound since the last frame
 static const int LOAD_SILENT = 32; // a peak (of 32768) that counts as silence: about -60 dB, the end of a reverb tail
 static long long s_load_shown; // when the last frame of a fast load was shown
+// A story mission's load shows the mission's goals (its name, what to do, a progress bar) after a black stretch:
+// offline, the boost waits until they have been on screen for STORY_GOALS_MS, so they can be read. The map's
+// load before it (the story's LOADING screen) never goes black and keeps the boost.
+static const long long STORY_GOALS_MS = 6000;
+static bool s_load_dark;        // the picture was off during the load under way (before the goals)
+static long long s_goals_from;  // when it came back on (plat_ticks), 0: not yet
 
 static void loading_tick() {
     const u64 flips = gpu_flips();
@@ -280,7 +286,15 @@ static void loading_tick() {
     s_load_flips = flips;
     const bool was = s_loading;
     const bool load = netplay_active() ? s_load_quiet < LOAD_HOLD : s_load_solo < LOAD_SOLO_MOST;
-    s_loading = g_settings.fast_loading && load && !s_load_sound;
+    if (!load) s_load_dark = false, s_goals_from = 0;
+    else if (!gpu_display().enabled) s_load_dark = !s_goals_from; // once a load: it goes black again as it ends
+    else if (s_load_dark && !s_goals_from) {
+        s_goals_from = plat_ticks();
+        if (story_mission() && !netplay_active() && g_settings.log_level >= 2) plog("story: the mission's goals shown\n");
+    }
+    const bool goals = !netplay_active() && s_goals_from && s_freq && story_mission() &&
+                       plat_ticks() - s_goals_from < STORY_GOALS_MS * s_freq / 1000;
+    s_loading = g_settings.fast_loading && load && !s_load_sound && !goals;
     s_load_sound = false;
     extern u64 g_dbg_frames;
     if (s_loading != was && g_settings.log_level >= 2)
