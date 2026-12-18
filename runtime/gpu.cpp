@@ -20,9 +20,14 @@ u32 g_cycles_per_line = 2152, g_lines_per_frame = 263;   // NTSC until the game 
 // GP1(08h), and 0 at a reset: the display mode, and with its bit 3 the video timing (PAL 50 Hz / NTSC 60 Hz).
 // The timing is part of what the game computes (cycles a frame), so a reset puts it back to NTSC like the
 // rest of the GPU: online every machine then switches to PAL at the same frame, when the game asks.
+// pal_60hz: offline, a European disc asking for PAL keeps NTSC's timing (the game steps once a vblank, so it
+// runs at the USA version's speed); GPUSTAT still says PAL. Online the disc's own timing, the same everywhere
+// (netplay_active is on from the reset that begins a session).
 static void set_display_mode(u32 mode) {
     s_dmode = mode;
-    const bool pal = (s_dmode & 0x08) != 0;
+    const bool asked = (s_dmode & 0x08) != 0, pal = asked && !(g_settings.pal_60hz && !netplay_active());
+    static bool noted = false;
+    if (asked && !pal && !noted) { noted = true; plog("gpu: PAL video mode asked, NTSC timing kept (pal_60hz)\n"); }
     const u32 cpl = pal ? 2168 : 2152, lpf = pal ? 314 : 263;
     if (cpl != g_cycles_per_line || lpf != g_lines_per_frame) {
         g_cycles_per_line = cpl;
