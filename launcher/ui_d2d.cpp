@@ -26,8 +26,19 @@ static IDWriteTextFormat* s_fmt[F_COUNT];
 static IDWriteInlineObject* s_ellipsis[F_COUNT];
 static float s_dpi = 96;
 static double s_last_t;
+const float kSnapDpi = 144; // test snapshots: 1.5x, crisp enough to read and still small
+
+// the pictures (ui::image) as bitmaps of the target they were made for, by serial
+static std::unordered_map<unsigned, ID2D1Bitmap*> s_bitmaps;
+static ID2D1RenderTarget* s_bitmaps_rt;
 
 template <class T> static void release(T*& p) { if (p) { p->Release(); p = nullptr; } }
+
+static void drop_bitmaps() {
+    for (auto& b : s_bitmaps) b.second->Release();
+    s_bitmaps.clear();
+    s_bitmaps_rt = nullptr;
+}
 
 static D2D1_COLOR_F c2d(u32 c) {
     return D2D1::ColorF(((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, ((c >> 24) & 255) / 255.0f);
@@ -98,6 +109,7 @@ bool init(void* window) {
 }
 
 void shutdown() {
+    drop_bitmaps();
     for (int i = 0; i < F_COUNT; i++) { release(s_ellipsis[i]); release(s_fmt[i]); }
     release(s_brush);
     release(s_hwnd_rt);
@@ -147,7 +159,7 @@ bool begin_frame() {
 void end_frame() {
     HRESULT hr = s_rt->EndDraw();
     bool lost = false;
-    if (hr == D2DERR_RECREATE_TARGET && !s_snap) { release(s_brush); release(s_hwnd_rt); s_rt = nullptr; lost = true; }
+    if (hr == D2DERR_RECREATE_TARGET && !s_snap) { drop_bitmaps(); release(s_brush); release(s_hwnd_rt); s_rt = nullptr; lost = true; }
     const bool again = detail::frame_finish();
     if (!s_snap && (again || lost)) InvalidateRect(s_hwnd, nullptr, FALSE);
 }
@@ -155,7 +167,7 @@ void end_frame() {
 bool snapshot(const std::wstring& png, void (*frame)(), int frames) {
     IWICImagingFactory* wic = nullptr;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) return false;
-    const float dpi = 144; // 1.5x, crisp enough to read and still small
+    const float dpi = kSnapDpi;
     UINT pw = (UINT)std::lround(W * dpi / 96), ph = (UINT)std::lround(H * dpi / 96);
     IWICBitmap* bmp = nullptr;
     ID2D1RenderTarget* rt = nullptr;
@@ -173,6 +185,7 @@ bool snapshot(const std::wstring& png, void (*frame)(), int frames) {
         s_snap = true;
         rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         for (int i = 0; i < frames; i++) frame();
+        drop_bitmaps(); // made for the snapshot's target
         s_snap = false;
         s_rt = saved_rt;
         s_brush = saved_brush;
@@ -232,6 +245,32 @@ void text(const std::wstring& s, Rc r, Font f, u32 c, Align a, bool wrap) {
 void icon(wchar_t g, Rc r, u32 c, Font f) {
     wchar_t s[2] = {g, 0};
     text(s, r, f, c, A_CENTER);
+}
+
+void image(const Image& img, Rc r, float alpha, int fit_w, int fit_h) {
+    if (!img.serial || alpha <= 0) return;
+    if (s_bitmaps_rt != s_rt || s_bitmaps.size() > 1024) { // another target; or pictures of discs chosen earlier
+        drop_bitmaps();
+        s_bitmaps_rt = s_rt;
+    }
+    ID2D1Bitmap*& bmp = s_bitmaps[img.serial];
+    if (!bmp) {
+        std::vector<u32> pm(img.px.size()); // premultiplied
+        for (size_t i = 0; i < pm.size(); i++) {
+            const u32 c = img.px[i], a = c >> 24;
+            auto ch = [&](int s) { return (((c >> s) & 255) * a + 127) / 255 << s; };
+            pm[i] = a << 24 | ch(16) | ch(8) | ch(0);
+        }
+        const D2D1_BITMAP_PROPERTIES p = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        if (FAILED(s_rt->CreateBitmap(D2D1::SizeU(img.w, img.h), pm.data(), img.w * 4, p, &bmp))) { s_bitmaps.erase(img.serial); return; }
+    }
+    // the largest whole number of screen pixels per picture pixel that fits, centred on a screen pixel
+    const float d = (s_snap ? kSnapDpi : s_dpi) / 96;
+    const int fw = fit_w > 0 ? fit_w : img.w, fh = fit_h > 0 ? fit_h : img.h;
+    const float k = std::max(1.0f, std::floor(std::min(r.w * d / fw, r.h * d / fh)));
+    const float w = img.w * k / d, h = img.h * k / d;
+    const float x = std::round((r.x + (r.w - w) / 2) * d) / d, y = std::round((r.y + (r.h - h) / 2) * d) / d;
+    s_rt->DrawBitmap(bmp, D2D1::RectF(x, y, x + w, y + h), alpha, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
 }
 
 static IDWriteTextLayout* layout(const std::wstring& s, Font f, float width, bool wrap) {
