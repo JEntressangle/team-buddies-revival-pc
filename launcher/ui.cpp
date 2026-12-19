@@ -21,6 +21,8 @@ struct Popup {
     int id = 0;
     Rc anchor;
     std::vector<std::wstring> items;
+    std::vector<Image> pics;        // a picture before each item (none: text alone)
+    int fit_w = 0, fit_h = 0;
     int selected = -1;
     float scroll = -1;              // list offset when it is taller than the window (-1: place the choice in view)
     int result_id = 0, result = -1; // choice made, delivered to dropdown(id) on the next frame
@@ -44,6 +46,13 @@ bool detail::frame_finish() {
     if (!s_focus_seen) s_focus = 0;
     s_focus_seen = false;
     return s_animating || s_again;
+}
+
+Image make_image(int w, int h, std::vector<u32> px) {
+    static unsigned s_serial;
+    Image i;
+    if (w > 0 && h > 0 && px.size() == (size_t)w * h) { i.w = w; i.h = h; i.px = std::move(px); i.serial = ++s_serial; }
+    return i;
 }
 
 Rc last_rect(int id) { auto it = s_rects.find(id); return it == s_rects.end() ? Rc{} : it->second; }
@@ -192,7 +201,12 @@ bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, boo
 bool popup_open() { return s_pop.open; }
 void close_popup() { s_pop.open = false; }
 
-bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled) {
+// the picture column of a dropdown with pictures, and the size its pictures are scaled to fit
+const float kPicW = 96;
+static int s_fit_w, s_fit_h;
+void dropdown_pic_fit(int w, int h) { s_fit_w = w; s_fit_h = h; }
+
+bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled, const std::vector<Image>* pics) {
     bool changed = false;
     if (s_pop.result_id == id) {
         if (s_pop.result >= 0 && s_pop.result < (int)items.size() && s_pop.result != v) { v = s_pop.result; changed = true; }
@@ -203,7 +217,12 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
     stroke(r, col::alpha(open ? col::primary : col::outline, alpha), 8, open ? 2.0f : 1.0f);
     if (enabled && !open) state_layer(r, id, col::on_surface, 8);
     std::wstring cur = v >= 0 && v < (int)items.size() ? items[v] : L"";
-    text(cur, {r.x + 14, r.y, r.w - 48, r.h}, F_BODY, col::alpha(col::on_surface, alpha));
+    float tx = r.x + 14;
+    if (pics) {
+        if (v >= 0 && v < (int)pics->size()) image((*pics)[v], {tx, r.y + 4, kPicW, r.h - 8}, alpha, s_fit_w, s_fit_h);
+        tx += kPicW + 12;
+    }
+    text(cur, {tx, r.y, r.r() - 34 - tx, r.h}, F_BODY, col::alpha(col::on_surface, alpha));
     float k = anim(id, open ? 1.0f : 0.0f, 22);
     // chevron flips while the menu is open
     Rc cv = {r.r() - 36, r.y, 24, r.h};
@@ -214,6 +233,9 @@ bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool
         s_pop.id = id;
         s_pop.anchor = r;
         s_pop.items = items;
+        s_pop.pics = pics ? *pics : std::vector<Image>();
+        s_pop.fit_w = s_fit_w;
+        s_pop.fit_h = s_fit_h;
         s_pop.selected = v;
         s_pop.scroll = -1;
         request_frame();
@@ -276,7 +298,8 @@ void popups() {
     s_pop.fresh = false;
     const float ih = 40;
     float mw = s_pop.anchor.w;
-    for (auto& s : s_pop.items) mw = std::max(mw, text_width(s, F_BODY) + 64);
+    const float pw = s_pop.pics.empty() ? 0 : kPicW + 12; // the picture column
+    for (auto& s : s_pop.items) mw = std::max(mw, text_width(s, F_BODY) + 64 + pw);
     // a list taller than the window scrolls (wheel), opened with the current choice in view
     const float full = ih * s_pop.items.size() + 16, mh = std::min(full, H - 16), maxs = full - mh;
     Rc m = {s_pop.anchor.r() - mw, s_pop.anchor.b() + 4, mw, mh};
@@ -299,7 +322,8 @@ void popups() {
         if (sel) fill(it, col::alpha(col::secondary_container, 1.0f), 0);
         state_layer(it, 0x7FFE0000 + i, col::on_surface, 0);
         if (sel) icon(ic::check, {it.x + 12, it.y, 20, ih}, col::on_secondary_container);
-        text(s_pop.items[i], {it.x + 44, it.y, it.w - 56, ih}, F_BODY, sel ? col::on_secondary_container : col::on_surface);
+        if (i < (int)s_pop.pics.size()) image(s_pop.pics[i], {it.x + 44, it.y + 4, kPicW, ih - 8}, 1, s_pop.fit_w, s_pop.fit_h);
+        text(s_pop.items[i], {it.x + 44 + pw, it.y, it.w - 56 - pw, ih}, F_BODY, sel ? col::on_secondary_container : col::on_surface);
         const float hy = std::max(it.y, m.y);
         if (!fresh && clicked(0x7FFE0000 + i, {it.x, hy, it.w, std::min(it.b(), m.b()) - hy})) { // only its visible part
             s_pop.result_id = s_pop.id;

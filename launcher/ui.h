@@ -74,6 +74,17 @@ void circle(float cx, float cy, float rad, u32 c);
 void line(float x0, float y0, float x1, float y1, u32 c, float width = 1);
 void text(const std::wstring& s, Rc r, Font f, u32 c, Align a = A_LEFT, bool wrap = false);
 void icon(wchar_t g, Rc r, u32 c, Font f = F_ICON);
+// a picture, pixel for pixel 0xAARRGGBB (straight alpha), drawn in r with no smoothing: square pixels (pixel art).
+// Its serial (from make_image) tells the backend's copies apart: an Image's pixels never change after that
+struct Image {
+    int w = 0, h = 0;
+    std::vector<u32> px;
+    unsigned serial = 0;
+};
+Image make_image(int w, int h, std::vector<u32> px);
+// centred in r, at the largest whole number of screen pixels per picture pixel that fits; fit_w x fit_h (when given)
+// is the size that must fit in place of the picture's own, so that pictures of one set come out at one scale
+void image(const Image& img, Rc r, float alpha = 1, int fit_w = 0, int fit_h = 0);
 float text_width(const std::wstring& s, Font f);
 float text_height(const std::wstring& s, Font f, float width); // wrapped to width
 void push_clip(Rc r);
@@ -96,7 +107,9 @@ bool button_text(int id, Rc r, const std::wstring& label, wchar_t glyph = 0, boo
 bool icon_button(int id, Rc r, wchar_t glyph, u32 hover_bg = 0);
 bool toggle(int id, Rc r, bool& v, bool enabled = true);                 // M3 switch, 52x32
 bool segmented(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
-bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true);
+// pics (when given): a picture before each item's text, in the field and in the menu (see dropdown_pic_fit)
+bool dropdown(int id, Rc r, const std::vector<std::wstring>& items, int& v, bool enabled = true, const std::vector<Image>* pics = nullptr);
+void dropdown_pic_fit(int w, int h); // the pictures' fit size (image's fit_w, fit_h), set before the dropdowns
 bool slider(int id, Rc r, int& v, int lo, int hi, bool enabled = true);
 float segmented_width(const std::vector<std::wstring>& items);
 // a one-line text field, typed in after a click (Enter, Escape or a click elsewhere lets go). Each change is

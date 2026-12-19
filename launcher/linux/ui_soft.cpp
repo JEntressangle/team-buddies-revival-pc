@@ -563,6 +563,26 @@ void stroke(Rc r, u32 c, float radius, float width) {
     box(x1 - w, y0 + w, x1, y1 - w, c);
 }
 
+void image(const Image& img, Rc r, float alpha, int fit_w, int fit_h) {
+    if (!img.serial || alpha <= 0) return;
+    // the largest whole number of screen pixels per picture pixel that fits, centred on a screen pixel
+    const float s = s_cv.scale;
+    const int fw = fit_w > 0 ? fit_w : img.w, fh = fit_h > 0 ? fit_h : img.h;
+    const int k = std::max(1, (int)std::floor(std::min(r.w * s / fw, r.h * s / fh)));
+    const int x0 = (int)std::lround(r.x * s + (r.w * s - img.w * k) / 2), y0 = (int)std::lround(r.y * s + (r.h * s - img.h * k) / 2);
+    const int a = (int)(std::min(alpha, 1.0f) * 255 + 0.5f);
+    const int ix0 = std::max(s_clip.x0, x0), ix1 = std::min(s_clip.x1, x0 + img.w * k);
+    const int iy0 = std::max(s_clip.y0, y0), iy1 = std::min(s_clip.y1, y0 + img.h * k);
+    for (int y = iy0; y < iy1; y++) {
+        const u32* src = img.px.data() + (size_t)((y - y0) / k) * img.w;
+        uint32_t* p = s_cv.px + (size_t)y * s_cv.w;
+        for (int x = ix0; x < ix1; x++) {
+            const u32 c = src[(x - x0) / k];
+            blend(p[x], c, ((int)(c >> 24) * a + 127) / 255);
+        }
+    }
+}
+
 void circle(float cx, float cy, float rad, u32 c) {
     if (!(c >> 24) || rad <= 0) return;
     const float s = s_cv.scale;

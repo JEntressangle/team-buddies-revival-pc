@@ -1588,7 +1588,8 @@ static void update_dialog() {
 static bt::Catalogue s_bt_cat;
 static std::wstring s_bt_cat_key, s_bt_cat_error; // the track file (and its time) the catalogue is from; why not
 static std::vector<uint16_t> s_bt_ids[4];         // by toy type, the toys a crate shape of that type may hold
-static std::vector<std::wstring> s_bt_toys[4];    // ... as the menus show them: "Weapon · Uzi 9mm"
+static std::vector<std::wstring> s_bt_toys[4];    // ... as the menus show them: "Uzi 9mm" (the row says which type)
+static std::vector<ui::Image> s_bt_pics[4];       // ... and their pictures in the game's menu, before the names
 static std::vector<bt::Preset> s_bt;
 static std::vector<std::wstring> s_bt_dropped;    // the file's presets that were left out, and why
 static int s_bt_sel;                              // the preset being edited
@@ -1624,6 +1625,7 @@ static void bt_refresh() {
         s_bt_cat_error.clear();
         for (auto& v : s_bt_ids) v.clear();
         for (auto& v : s_bt_toys) v.clear();
+        for (auto& v : s_bt_pics) v.clear();
         s_bt_loaded = false;
         if (!key.empty()) {
             bt::DiscImage img;
@@ -1633,7 +1635,9 @@ static void bt_refresh() {
                 s_bt_cat_error = plat::from_utf8(err);
             for (uint16_t id : s_bt_cat.menu) {
                 s_bt_ids[s_bt_cat.type[id] & 3].push_back(id);
-                s_bt_toys[s_bt_cat.type[id] & 3].push_back(plat::from_utf8(bt::toy_label(s_bt_cat, id)));
+                s_bt_toys[s_bt_cat.type[id] & 3].push_back(plat::from_utf8(bt::toy_name(s_bt_cat, id)));
+                const bt::Picture& pic = s_bt_cat.picture[id];
+                s_bt_pics[s_bt_cat.type[id] & 3].push_back(ui::make_image(pic.w, pic.h, pic.px));
             }
         }
     }
@@ -1767,7 +1771,9 @@ static void page_battle_toys() {
     text(L"Crates", {fx, y, dw, 20}, F_LABEL, col::on_surface_variant);
     text(L"Super crates", {fx + dw + 16, y, dw, 20}, F_LABEL, col::on_surface_variant);
     y += 26;
-    // each shape holds what it holds in the game's presets (the battle needs it): weapons, buddies, a vehicle
+    // each shape holds what it holds in the game's presets (the battle needs it): weapons, buddies, a vehicle.
+    // The pictures at one scale: the size of most of them (the widest is 64, the tallest 24 but two)
+    dropdown_pic_fit(64, 24);
     for (int s = 0; s < bt::kShapes; s++) {
         const float ry = y + s * pitch;
         if (s == 2) { // where the teams' buddies come from
@@ -1780,7 +1786,8 @@ static void page_battle_toys() {
         const std::vector<uint16_t>& ids = s_bt_ids[t];
         for (int k = 0; k < 2; k++) {
             int v = (int)(std::find(ids.begin(), ids.end(), p.toy[k][s]) - ids.begin());
-            if (dropdown(ID_BT_TOY + k * 8 + s, {fx + k * (dw + 16), ry, dw, dh}, s_bt_toys[t], v) && v < (int)ids.size()) {
+            if (dropdown(ID_BT_TOY + k * 8 + s, {fx + k * (dw + 16), ry, dw, dh}, s_bt_toys[t], v, true, &s_bt_pics[t]) &&
+                v < (int)ids.size()) {
                 p.toy[k][s] = ids[v];
                 bt_save();
             }
