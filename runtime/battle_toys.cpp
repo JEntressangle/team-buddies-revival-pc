@@ -57,6 +57,46 @@ static std::string title_case(const std::string& s) { // "UZI 9MM" -> "Uzi 9mm",
     return o;
 }
 
+// a PlayStation TIM picture (4 or 8 bits with a colour table, or 16 bits) as 0xAARRGGBB: colour 0 is see-through,
+// as the PlayStation draws it. False for anything else (24 bits, a cut-short file)
+static bool decode_tim(const uint8_t* t, size_t size, Picture& out) {
+    out = Picture();
+    if (size < 8 || t[0] != 0x10) return false;
+    auto rd16 = [&](size_t o) { return (uint16_t)(t[o] | t[o + 1] << 8); };
+    auto rd32 = [&](size_t o) { return t[o] | t[o + 1] << 8 | t[o + 2] << 16 | (uint32_t)t[o + 3] << 24; };
+    const uint32_t flag = rd32(4), mode = flag & 7;
+    if (mode > 2) return false;
+    size_t o = 8;
+    std::vector<uint16_t> clut;
+    if (flag & 8) {
+        if (o + 12 > size) return false;
+        const uint32_t len = rd32(o);
+        const size_t n = (size_t)rd16(o + 8) * rd16(o + 10);
+        if (len < 12 || len > size - o || 12 + 2 * n > len) return false;
+        for (size_t i = 0; i < n; i++) clut.push_back(rd16(o + 12 + 2 * i));
+        o += len;
+    }
+    if (o + 12 > size) return false;
+    const int words = rd16(o + 8), h = rd16(o + 10); // the image's width in 16-bit words
+    const int w = mode == 0 ? words * 4 : mode == 1 ? words * 2 : words;
+    const size_t row = (size_t)words * 2;
+    o += 12;
+    if (w <= 0 || h <= 0 || w > 256 || h > 256 || row * h > size - o) return false;
+    if (mode < 2 && clut.size() < (mode == 0 ? 16u : 256u)) return false;
+    out.w = w;
+    out.h = h;
+    out.px.resize((size_t)w * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const uint8_t* r = t + o + row * y;
+            const uint16_t c = mode == 0 ? clut[(r[x / 2] >> (4 * (x & 1))) & 15] : mode == 1 ? clut[r[x]] : (uint16_t)(r[2 * x] | r[2 * x + 1] << 8);
+            if (c == 0) continue; // see-through
+            auto ch = [&](int s) { const uint32_t v = (c >> s) & 31; return v << 3 | v >> 2; };
+            out.px[(size_t)y * w + x] = 0xFF000000u | ch(0) << 16 | ch(5) << 8 | ch(10);
+        }
+    return true;
+}
+
 // BUDDIES.DAT entries the catalogue is read from, by disc: the toys' names (in English), the engine's BIND (TOYS.BIN
 // and the presets), the toys' menu pictures and the menu font. The last three are the same bytes on both discs; the
 // European one has its texts in three languages, so they sit further on. The disc is the one whose names entry is
@@ -118,7 +158,10 @@ bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error) {
         // (-1: the turrets, the bus, the bosses...), but the Kung Fu buddies
         c.offer[i] = (type == TOY_VEHICLE || type == TOY_WEAPON || type == TOY_BUDDY) && icon != -1 &&
                      lower(ib[i].name) != "none.tim" && !c.name[i].empty() && i != TOY_KUNG_FU && i != TOY_SUPER_KUNG_FU;
-        if (c.offer[i]) c.menu.push_back((uint16_t)i);
+        if (c.offer[i]) {
+            c.menu.push_back((uint16_t)i);
+            decode_tim(&icons[ib[i].off], ib[i].size, c.picture[i]); // none when it can't be read: the name alone
+        }
     }
     auto rank = [&](int id) { return c.type[id] == TOY_WEAPON ? 0 : c.type[id] == TOY_BUDDY ? 1 : 2; };
     std::stable_sort(c.menu.begin(), c.menu.end(), [&](uint16_t a, uint16_t b) {
@@ -145,6 +188,8 @@ bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error) {
     c.ok = true;
     return true;
 }
+
+std::string toy_name(const Catalogue& c, int id) { return id < 0 || id >= kToys ? "?" : title_case(c.name[id]); }
 
 std::string toy_label(const Catalogue& c, int id) {
     if (id < 0 || id >= kToys) return "?";

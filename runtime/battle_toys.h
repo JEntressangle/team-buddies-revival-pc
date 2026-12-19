@@ -29,8 +29,15 @@ extern const char* const k_shape_names[kShapes]; // "1 crate", "2 side by side",
 extern const uint8_t k_shape_type[kShapes];
 const char* type_name(int type); // "weapon", "buddy", "vehicle"
 
+// a toy's menu picture, as the disc has it: about 48x24 pixels, 0xAARRGGBB (alpha 0 or 255)
+struct Picture {
+    int w = 0, h = 0;             // 0 when the disc's picture couldn't be read
+    std::vector<uint32_t> px;
+};
+
 struct Catalogue {
     std::string name[kToys];      // the disc's names, uppercase ("UZI 9MM")
+    Picture picture[kToys];       // the BATTLE TOYS menu's picture of each toy
     uint8_t type[kToys] = {};     // ToyType
     bool offer[kToys] = {};       // may be in a preset: a vehicle, weapon or buddy with a battle icon
     std::vector<uint16_t> menu;   // the offered toys as a list shows them: weapons, buddies, vehicles, by name
@@ -51,6 +58,8 @@ bool load_catalogue(const ReadEntry& read, Catalogue& c, std::string& error);
 
 // "Weapon · Uzi 9mm" (UTF-8)
 std::string toy_label(const Catalogue& c, int id);
+// "Uzi 9mm"
+std::string toy_name(const Catalogue& c, int id);
 
 // names: a typed character as the menu has it (lowercase to capitals), 0 when the menu font cannot draw it
 uint8_t name_char(const Catalogue& c, uint32_t code_point);
