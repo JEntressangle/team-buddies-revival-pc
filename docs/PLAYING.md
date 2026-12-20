@@ -121,6 +121,9 @@ In the story:
   over.
 - The enemies and the bosses go for the nearest player, not always player 1.
 
+In both modes, the capsules top right of each view (one per buddy of the team) show the game's arrow under your
+own buddy's, and a smaller one under each buddy a teammate steers.
+
 Both modes: the USA disc and the European English, French and German one (SCES-01923), offline only. Online,
 each machine's player has a team of their own.
 

@@ -188,6 +188,10 @@ static Patch k_patches[] = {
     {"ENG", 0x8009DFACu, nullptr, "if (g_coop) c->r[3] = coop_owner(c->r[2], c->r[18], c->r[3]);"},
     // a player's unit died: the next one is one no other player steers (or none)
     {"ENG", 0x8009DC30u, nullptr, "if (g_coop) c->r[17] = coop_next(c->r[20], c->r[17], c->r[19]);"},
+    // the HUD's capsules (ENG 80079A14): the arrow under the view's player's unit (v0 just loaded, s1 the capsule's
+    // unit) goes under the units the team's other players steer too, half its size once its quad is written (a3)
+    {"ENG", 0x80079E50u, nullptr, "if (g_coop) coop_hud_mate(c);"},
+    {"ENG", 0x80079FF8u, nullptr, "if (g_coop) coop_hud_small(c);"},
     // the teams' first units (ENG 8006E230): with one human player a story mission makes all the level says (how many
     // at 8006E3B0, then in ENG 8006E444 each one's type at 8006E494, its weapon and what it carries at 8006E7CC: the
     // commando, the bus, the generals, the boss), with more one plain buddy a team; a co-op mission is one player's
