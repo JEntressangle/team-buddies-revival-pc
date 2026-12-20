@@ -47,6 +47,7 @@
 #include "region.h"
 #include "psx.h"
 #include "settings.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
@@ -533,6 +534,42 @@ bool coop_freed_team(u32 team) { return freed(team_index(team)); }
 
 // the switch (ENG 8009DEC0) goes past a unit another player steers
 bool coop_taken(u32 unit, u32 player) { return taken(unit, (int)player); }
+
+// The HUD's capsules (ENG 80079510, one per unit of the view's team; the HUD's state is the view's player +284): ENG
+// 80079A14 puts the arrow under a capsule when its unit (s1) is the one the HUD's state holds (+8, loaded in v0).
+// In co-op the arrow goes under the units the team's other players steer too, half its size (coop_hud_small), so
+// each player still tells their own.
+static bool s_hud_mate; // the arrow drawn now is a teammate's
+void coop_hud_mate(CPU* c) {
+    s_hud_mate = false;
+    const u32 unit = c->r[17], me = c->r[16] - 284;
+    if (!in_ram(unit) || unit == c->r[2] || me < PLAYERS || (me - PLAYERS) % PLAYER_SIZE) return;
+    for (int p = 0; p < s_players; p++)
+        if (player_at(p) != me && mem_read32(player_at(p)) == unit) {
+            c->r[2] = unit; // the game's test passes: the arrow is drawn
+            s_hud_mate = true;
+            return;
+        }
+}
+
+// The arrow's quad is written (a3 the packet, its corners at +8, +16, +24, +32; its texture stays whole): a teammate's
+// is half as wide and half as high, under the middle of its capsule, its top edge where the game has it.
+void coop_hud_small(CPU* c) {
+    if (!s_hud_mate) return;
+    const u32 q = c->r[7];
+    int x0 = 0x7FFF, x1 = -0x8000, y0 = 0x7FFF, y1 = -0x8000;
+    for (u32 k = 0; k < 4; k++) {
+        const u32 v = mem_read32(q + 8 + 8 * k);
+        const int x = (s16)v, y = (s16)(v >> 16);
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    }
+    const int mid = (x0 + x1) / 2, hw = (x1 - x0 + 2) / 4, h = std::max(1, (y1 - y0 + 1) / 2);
+    for (u32 k = 0; k < 4; k++) {
+        const u32 a = q + 8 + 8 * k, v = mem_read32(a);
+        const int x = (s16)v < mid ? mid - hw : mid + hw, y = (s16)(v >> 16) == y0 ? y0 : y0 + h;
+        mem_write32(a, (u32)(u16)(s16)x | (u32)(u16)(s16)y << 16);
+    }
+}
 
 // the switch, for a player without a unit: the first unit of its team that no other player steers and that is free
 u32 coop_free(u32 player, u32 unit) {
