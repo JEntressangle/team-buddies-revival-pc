@@ -124,6 +124,10 @@ In the story:
 In both modes, the capsules top right of each view (one per buddy of the team) show the game's arrow under your
 own buddy's, and a smaller one under each buddy a teammate steers.
 
+Sounds fade with distance as in a one-player game, heard from the player nearest to them and in the middle
+(the screen is shared): the game's own split screen plays every sound of the map at full volume, which
+Multiplayer's battles without co-op still do.
+
 Both modes: the USA disc and the European English, French and German one (SCES-01923), offline only. Online,
 each machine's player has a team of their own.
 
