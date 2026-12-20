@@ -192,6 +192,11 @@ static Patch k_patches[] = {
     // unit) goes under the units the team's other players steer too, half its size once its quad is written (a3)
     {"ENG", 0x80079E50u, nullptr, "if (g_coop) coop_hud_mate(c);"},
     {"ENG", 0x80079FF8u, nullptr, "if (g_coop) coop_hud_small(c);"},
+    // the sounds: with two views or more the game plays them all at full volume wherever they are (0x80048104, set at
+    // ENG 800A2160); in co-op each view's camera is kept once it is drawn (the last view here, the others at the call
+    // hook 800A0A48) and a sound has the nearest view's volume (coop.cpp)
+    {"ENG", 0x800A0DA0u, nullptr, "if (g_coop) coop_view_camera(c->r[18]);"},
+    {"SYS", 0x8003D23Cu, nullptr, "if (g_coop && coop_sound(c)) goto L_8003D354;"},
     // the teams' first units (ENG 8006E230): with one human player a story mission makes all the level says (how many
     // at 8006E3B0, then in ENG 8006E444 each one's type at 8006E494, its weapon and what it carries at 8006E7CC: the
     // commando, the bus, the generals, the boss), with more one plain buddy a team; a co-op mission is one player's
@@ -255,6 +260,8 @@ static Hook k_call_hooks[] = {
     {"ENG", 0x800A299Cu, "if (g_coop) coop_start(c);"},
     // co-op: at the end of a battle, after the winners' YOU WIN (GAME 800EEA7C); the losers' came before
     {"GAME", 0x800EEA30u, "if (g_coop) coop_results();"},
+    // co-op: a view but the last is drawn, its camera is kept for the sounds (coop.cpp; the last one at ENG 800A0DA0)
+    {"ENG", 0x800A0A48u, "if (g_coop) coop_view_camera(c->r[18]);"},
 };
 // Tables with room for four, moved to free RAM (layout: runtime/six.cpp): in every function that holds one of `at`,
 // "register + imm" (the table's address, its upper half in the register) becomes the new address.
