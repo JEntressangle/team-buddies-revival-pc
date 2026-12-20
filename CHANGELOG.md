@@ -31,7 +31,8 @@
   two players can take on three computer teams together. In the story, players 2 to 4 press R1 on the map to
   join player 1 for the missions to come; in a mission without a base, or whose base is destroyed at the start,
   each gets a buddy of their own, and the enemies and the bosses go for the nearest player. In each view, a
-  smaller arrow under the team's capsules marks the buddies the teammates steer. Offline, on the USA
+  smaller arrow under the team's capsules marks the buddies the teammates steer. Sounds fade with distance
+  again, from the nearest player (the game's split screen plays them all at full volume). Offline, on the USA
   disc and the European English, French and German one (SCES-01923).
 
 ### Changed

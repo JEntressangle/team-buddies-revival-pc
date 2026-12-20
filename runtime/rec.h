@@ -230,6 +230,7 @@ bool coop_freed(u32 t);
 bool coop_freed_team(u32 team);
 bool coop_taken(u32 unit, u32 player);
 void coop_hud_mate(CPU* c); void coop_hud_small(CPU* c);
+void coop_view_camera(u32 v); bool coop_sound(CPU* c);
 u32 coop_free(u32 player, u32 unit);
 u32 coop_owner(u32 team, u32 player, u32 owner);
 u32 coop_next(u32 dying, u32 next, u32 player);

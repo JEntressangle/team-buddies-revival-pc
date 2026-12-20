@@ -43,6 +43,7 @@
 // that step on); the teams' units and the players' are logged as they change.
 // TB_COOP_BUDDY=n: at step n player 1's unit opens a crate with a buddy; TB_COOP_TRACE=1 logs who steers which unit
 // of team 1 as it changes (from the start; with TB_COOP_BUDDY, from step n).
+// TB_COOP_SOUND=1 logs each sound as it starts: its place and its volume for each view (coop_sound).
 #include "rec.h"
 #include "region.h"
 #include "psx.h"
@@ -256,8 +257,10 @@ void test_buddy(CPU* c) {
 } // namespace
 
 // ENG 800A1FD4, the match's setup (before anything is built for it): is it a co-op match, and who plays where
+void coop_cameras_forget();
 void coop_match(CPU*) {
     const bool was = g_coop;
+    coop_cameras_forget();
     g_coop = false;
     int team[MAX] = {0, 1, 2, 3};
     s_players = mem_read16(CFG);
@@ -668,4 +671,58 @@ bool coop_story_frame(u32* joined) {
         if (s_story[i]) *joined |= 1u << i;
     }
     return any;
+}
+
+// The sounds' volume. With two views or more the game plays every sound at full volume, in the middle, wherever it
+// is: the match's setup (ENG 800A2148) sets 0x80048104, and the sounds' mixer (SYS 8003D170, every frame) tests it at
+// 8003D23C. Without it the mixer puts each sound (channel of 16 bytes at 0x800468A8: +4 its position, three s16) in
+// the camera's space with the matrix in the scratchpad (0x1F800384: rotation, then translation), and its volume is
+// 0x2FFF000 / max(4096, d²/16384 + 2048), d its distance to the camera; but that matrix is the last view's drawn.
+// In co-op each view's matrix is kept once the view is drawn (ENG 800A0958: 800A0A48 for the views but the last,
+// 800A0DA0 for it), and a sound has the volume of the view nearest to it, in the middle (the screen is shared).
+namespace {
+const u32 CAMERA = 0x1F800384u, SOUNDS = ra(0x800468A8u);
+s32 s_cam[MAX][8];
+bool s_cam_set[MAX];
+
+s32 sound_volume(const s32* m, s16 x, s16 y, s16 z) {
+    s32 v[3];
+    for (int i = 0; i < 3; i++) { // GTE MVMVA (rotation × position + translation), sf on: the mixer's 8003D260
+        const auto r = [&](int k) { const int w = (3 * i + k) / 2; return (s16)((3 * i + k) & 1 ? m[w] >> 16 : m[w]); };
+        const long long mac = ((long long)m[5 + i] << 12) + (long long)r(0) * x + (long long)r(1) * y + (long long)r(2) * z;
+        v[i] = (s32)(mac >> 12);
+    }
+    s32 d = (s32)((u32)v[0] * (u32)v[0] + (u32)v[1] * (u32)v[1] + (u32)v[2] * (u32)v[2]); // as the game, in 32 bits
+    if (d < 0) d += 16383;
+    s32 a = (d >> 14) + 2048;
+    if (a < 4096) a = 4096;
+    return 0x2FFF000 / a;
+}
+}
+
+void coop_cameras_forget() { memset(s_cam_set, 0, sizeof s_cam_set); }
+
+// ENG 800A0A48 / 800A0DA0: view `v` is drawn, the scratchpad holds its camera
+void coop_view_camera(u32 v) {
+    if (v >= (u32)MAX) return;
+    for (int k = 0; k < 8; k++) s_cam[v][k] = (s32)mem_read32(CAMERA + 4 * (u32)k);
+    s_cam_set[v] = true;
+}
+
+// SYS 8003D23C, sound channel `ch` (s2): its volume left and right (s0, s1) from the nearest view; false: the game's
+bool coop_sound(CPU* c) {
+    const int views = mem_read16(CFG);
+    if (views < 2 || views > MAX) return false;
+    const u32 ch = c->r[18];
+    const s16 x = (s16)mem_read16(ch + 4), y = (s16)mem_read16(ch + 6), z = (s16)mem_read16(ch + 8);
+    s32 best = -1, each[MAX] = {-1, -1, -1, -1};
+    for (int v = 0; v < views; v++)
+        if (s_cam_set[v]) best = std::max(best, each[v] = sound_volume(s_cam[v], x, y, z));
+    if (best < 0) return false;
+    static const bool trace = getenv("TB_COOP_SOUND") && atoi(getenv("TB_COOP_SOUND"));
+    if (trace && mem_read16(ch + 12) != 0xFFFF) // a sound starting now
+        plog("coop sound: %d at %d,%d,%d, volume for each view %d %d %d %d\n", (s16)mem_read16(ch + 12), x, y, z,
+             each[0], each[1], each[2], each[3]);
+    c->r[16] = c->r[17] = (u32)best;
+    return true;
 }
