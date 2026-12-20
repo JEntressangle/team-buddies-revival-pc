@@ -227,6 +227,8 @@ BUILDS = {
             ("ENG", 0x800A2CBC): 0x800A5070,   # SCES-02986's 800A5250 - 0x1E0
             # co-op: lw v0, 0(s0), a player's unit, in the pause's loop over the players (same function as above)
             ("ENG", 0x800A2CE0): 0x800A5094,
+            # co-op sounds: lw v0, 20(s3) after the last view is drawn (one nop less before it than on the USA disc)
+            ("ENG", 0x800A0DA0): 0x800A3154,
         },
         "data_overrides": {
             0x801FFFFC: 0x801FFFFC,            # the top of RAM (the stack)
